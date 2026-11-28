@@ -1,3 +1,4 @@
+import { Confirm } from '../shared/confirm';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Db, newId } from '../data/db';
@@ -11,6 +12,7 @@ import { Selection } from '../data/selection.service';
   styleUrl: './archers-page.scss',
 })
 export class ArchersPage {
+  private readonly confirm = inject(Confirm);
   private readonly db = inject(Db);
   readonly selection = inject(Selection);
   readonly bowTypes = BOW_TYPES;
@@ -44,7 +46,13 @@ export class ArchersPage {
   }
 
   async deleteArcher(archer: Archer): Promise<void> {
-    if (!confirm(`Slet ${archer.name} med alt udstyr og alle optagelser? Det kan ikke fortrydes.`)) return;
+    const yes = await this.confirm.ask({
+      title: `Slet ${archer.name}?`,
+      message: 'Alt udstyr og alle optagelser for skytten slettes også. Det kan ikke fortrydes.',
+      ok: 'Slet',
+      danger: true,
+    });
+    if (!yes) return;
     await this.db.deleteArcher(archer.id);
     this.editArcher.set(undefined);
     await this.selection.refresh();
@@ -70,7 +78,8 @@ export class ArchersPage {
 
   /** Setups used in recordings are archived rather than deleted, so old sessions keep their equipment. */
   async archiveSetup(setup: EquipmentSetup): Promise<void> {
-    if (!confirm(`Skjul udstyret "${setup.name}"? Gamle optagelser beholder det.`)) return;
+    const yes = await this.confirm.ask({ title: `Skjul udstyret "${setup.name}"?`, message: 'Gamle optagelser beholder det.', ok: 'Skjul' });
+    if (!yes) return;
     await this.db.saveSetup({ ...setup, archived: true });
     this.editSetup.set(undefined);
     await this.selection.selectArcher(setup.archerId);

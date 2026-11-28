@@ -1,3 +1,4 @@
+import { ConfirmDialog } from './shared/confirm';
 import { DatePipe } from '@angular/common';
 import { Component, effect, inject, signal } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
@@ -17,7 +18,7 @@ function storedLight(): boolean {
 
 @Component({
   selector: 'app-root',
-  imports: [DatePipe, RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [DatePipe, RouterOutlet, RouterLink, RouterLinkActive, ConfirmDialog],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })

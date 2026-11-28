@@ -1,3 +1,4 @@
+import { Confirm } from '../shared/confirm';
 import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -20,6 +21,7 @@ import { Recorder } from './recorder.service';
   styleUrl: './record-page.scss',
 })
 export class RecordPage implements OnDestroy {
+  private readonly confirm = inject(Confirm);
   readonly manager = inject(SensorManager);
   readonly selection = inject(Selection);
   readonly recorder = inject(Recorder);
@@ -255,11 +257,15 @@ export class RecordPage implements OnDestroy {
   }
 
   async stop(): Promise<void> {
-    if (confirm('Stop optagelsen?')) await this.recorder.stop();
+    const yes = await this.confirm.ask({ title: 'Stop optagelsen?', ok: 'Stop', cancel: 'Fortsæt optagelsen', danger: true });
+    if (yes) await this.recorder.stop();
   }
 
   async stopDrill(): Promise<void> {
-    if (this.drill.phase() !== 'done' && !confirm('Stop øvelsen og optagelsen?')) return;
+    if (this.drill.phase() !== 'done') {
+      const yes = await this.confirm.ask({ title: 'Stop øvelsen og optagelsen?', ok: 'Stop', cancel: 'Fortsæt øvelsen', danger: true });
+      if (!yes) return;
+    }
     this.drill.stop();
     await this.recorder.stop();
   }

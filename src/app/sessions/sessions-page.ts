@@ -1,3 +1,4 @@
+import { Confirm } from '../shared/confirm';
 import { BuildInfo, versionLabel } from '../build-info.model';
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
@@ -22,6 +23,7 @@ interface Row {
   templateUrl: './sessions-page.html',
 })
 export class SessionsPage {
+  private readonly confirm = inject(Confirm);
   private readonly db = inject(Db);
   private readonly recorder = inject(Recorder);
 
@@ -133,7 +135,13 @@ export class SessionsPage {
 
   async delete(row: Row): Promise<void> {
     const when = new Date(row.session.startedAt).toLocaleString('da-DK');
-    if (!confirm(`Slet optagelsen fra ${when} med ${row.session.shotCount} skud? Det kan ikke fortrydes.`)) return;
+    const yes = await this.confirm.ask({
+      title: 'Slet optagelsen?',
+      message: `Optagelsen fra ${when} med ${row.session.shotCount} skud. Det kan ikke fortrydes.`,
+      ok: 'Slet',
+      danger: true,
+    });
+    if (!yes) return;
     await this.db.deleteSession(row.session.id);
     await this.load();
   }
