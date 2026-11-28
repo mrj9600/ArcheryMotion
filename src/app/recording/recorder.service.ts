@@ -155,9 +155,12 @@ export class Recorder {
     if (session) await this.db.saveSession(session);
   }
 
-  /** The bow sensor used for release detection, if any. */
+  /** The bow sensor used for release detection, if any (a MantisX first). */
   mainBow(): SensorSlot | undefined {
-    return this.manager.slots().find((s) => s.role() === 'bow');
+    // With two sensors on the bow (e.g. a MantisX and a WitMotion for comparison) the MantisX
+    // leads: its axes on the bow are known, so the live view and the analysis can use it
+    const bows = this.manager.slots().filter((s) => s.role() === 'bow');
+    return bows.find((s) => s.sensor.kind === 'mantisx-ble') ?? bows[0];
   }
 
   /** Connects a sensor again that sends no data (noted in the recording's dropouts). */

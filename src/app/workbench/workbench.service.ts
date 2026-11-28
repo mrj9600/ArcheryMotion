@@ -227,7 +227,10 @@ export class Workbench {
   open(recording: Recording, source: string): void {
     this.recording.set(recording);
     this.source.set(source);
-    const bow = recording.header.session.sensors.findIndex((s) => s.role === 'bow');
+    // A MantisX first when there are two bow sensors (as in the recorder)
+    const sensors = recording.header.session.sensors;
+    const mantis = sensors.findIndex((s) => s.role === 'bow' && s.kind === 'mantisx-ble');
+    const bow = mantis >= 0 ? mantis : sensors.findIndex((s) => s.role === 'bow');
     this.detectSensor.set(Math.max(0, bow));
     const shown = new Set<string>();
     this.sensors().forEach((s) => {
