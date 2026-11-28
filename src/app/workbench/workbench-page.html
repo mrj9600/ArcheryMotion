@@ -171,6 +171,17 @@
       </p>
     </section>
 
+    <section class="card raw-toggle">
+      <button class="secondary" (click)="showRaw.set(!showRaw())" [attr.aria-expanded]="showRaw()">
+        {{ showRaw() ? '▾' : '▸' }} Rådata (til fejlsøgning)
+      </button>
+      <p class="muted small">
+        Sensorernes rå signaler over hele optagelsen med skud, slip, hold, pauser og udfald markeret. Til at finde ud af, hvorfor et skud blev
+        fundet eller ikke fundet, eller om en sensor faldt ud.
+      </p>
+    </section>
+
+    @if (showRaw()) {
     <section class="card sticky">
       @if (overview(); as ov) {
         <app-signal-plot
@@ -237,6 +248,7 @@
         sammen <span class="key hold"></span> hold i øvelsen <span class="key detected"></span> hold fundet nu <span class="key pause"></span> pause <span class="key lost"></span> sensor uden forbindelse
       </p>
     </section>
+    }
 
     @if (wb.drill(); as d) {
       <section class="card">

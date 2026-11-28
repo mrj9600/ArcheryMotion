@@ -47,6 +47,8 @@ export class WorkbenchPage {
   readonly stored = signal<Session[]>([]);
   readonly pickedId = signal<string | undefined>(undefined);
   readonly busy = signal(false);
+  /** The timeline and the raw signal plots, closed by default (for troubleshooting). */
+  readonly showRaw = signal(false);
   readonly error = signal<string | undefined>(undefined);
 
   readonly limitFields: { key: keyof HoldLimits; label: string }[] = [
@@ -151,6 +153,7 @@ export class WorkbenchPage {
   showHold(start: number, end: number): void {
     const pad = Math.max(1000, (end - start) * 0.1);
     this.wb.setRange([start - pad, end + pad]);
+    this.showRaw.set(true);
   }
 
   sessionLabel(s: Session): string {
