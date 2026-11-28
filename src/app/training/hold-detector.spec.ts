@@ -75,7 +75,7 @@ describe('HoldDetector', () => {
     const d = new HoldDetector();
     run(d, 0, 1, () => [40, 0, 0]);
     run(d, 1, 5, sway(1));
-    const end = d.release(6000, [0, 0, 0]);
+    const end = d.release(6000);
     expect(end).toEqual({ type: 'end', time: 6000, by: 'shot' });
     expect(d.stats().heldMs).toBeGreaterThan(4500);
     d.arm();
@@ -103,16 +103,23 @@ describe('HoldDetector', () => {
     expect(run(d, 5, 2, sway(1), () => 5).some((e) => e.type === 'start')).toBe(true);
   });
 
-  it('only starts the next hold near the first full-draw pose', () => {
+  it('does not keep the pose of one shot for the next (the next target may be higher or lower)', () => {
     const d = new HoldDetector();
     run(d, 0, 1, () => [40, 0, 0]);
     run(d, 1, 5, sway(1), () => 0);
-    run(d, 6, 1, () => [80, 0, 0]);
+    d.release(6000);
     d.arm();
-    run(d, 7, 1, () => [40, 0, 0], () => -50);
-    expect(run(d, 8, 3, sway(1), () => -50)).toEqual([]); // bow pointing down, resting
-    run(d, 11, 1, () => [40, 0, 0], () => 0);
-    expect(run(d, 12, 2, sway(1), () => 0).some((e) => e.type === 'start')).toBe(true);
+    run(d, 6, 10, sway(0.5), () => 40); // the bow lowered and resting
+    run(d, 16, 1, () => [40, 0, 0], () => 25);
+    expect(run(d, 17, 2, sway(1), () => 25).some((e) => e.type === 'start')).toBe(true); // 25° further down
+  });
+
+  it('starts a hold not before 8 s after a shot (watching the arrow)', () => {
+    const d = new HoldDetector();
+    d.release(0);
+    d.arm();
+    run(d, 0, 1, () => [40, 0, 0]);
+    expect(run(d, 1, 5, sway(1)).some((e) => e.type === 'start')).toBe(false);
   });
 
   it('does not take the set-up (bow lower than full draw) for a hold', () => {
@@ -123,6 +130,32 @@ describe('HoldDetector', () => {
     expect(run(d, 1, 3, sway(1), () => 18)).toEqual([]); // set-up, 18° below
     const events = run(d, 4, 3, sway(1), () => -15); // higher than the level step's pose is fine
     expect(events.some((e) => e.type === 'start')).toBe(true);
+  });
+});
+
+describe('HoldDetector with a MantisX (raise onto the target)', () => {
+  /** Pitch + = pointing down. */
+  const mantis = () => new HoldDetector(undefined, true);
+
+  it('takes the bow still after a raise from the set-up for a hold', () => {
+    const d = mantis();
+    run(d, 0, 2, sway(0.5), () => 20); // set-up, 20° down
+    run(d, 2, 1.5, () => [35, 0, 0], () => 5); // raise and draw
+    expect(run(d, 3.5, 3, sway(1), () => 0).some((e) => e.type === 'start')).toBe(true);
+  });
+
+  it('does not take the set-up for a hold (nothing raised onto it)', () => {
+    const d = mantis();
+    run(d, 0, 4, sway(0.5), () => 20);
+    run(d, 4, 0.5, () => [35, 0, 0], () => 20); // fidgeting at the same height
+    expect(run(d, 4.5, 4, sway(1), () => 20).some((e) => e.type === 'start')).toBe(false);
+  });
+
+  it('does not take lifting the bow from the side for a raise', () => {
+    const d = mantis();
+    run(d, 0, 2, sway(0.5), () => 80); // hanging by the side
+    run(d, 2, 1, () => [60, 0, 0], () => 50);
+    expect(run(d, 3, 4, sway(1), () => 20).some((e) => e.type === 'start')).toBe(false);
   });
 });
 

@@ -51,6 +51,8 @@ export class Recorder {
   private t0 = 0;
   private tracks = new Map<SensorSlot, Track>();
   private detector = new ReleaseDetector();
+  /** The bow sensor the release detector follows (it needs to know the sensor's kind). */
+  private detectorSlot?: SensorSlot;
   private pauseDetector = new PauseDetector();
   private subscription?: Subscription;
   private readonly wakeLock = new ScreenWakeLock();
@@ -106,6 +108,7 @@ export class Recorder {
     clearInterval(this.watchTimer);
     this.watchTimer = setInterval(() => this.checkData(), 1000);
     this.detector = new ReleaseDetector(this.threshold());
+    this.detectorSlot = undefined;
     this.pauseDetector = new PauseDetector();
     this.paused.set(undefined);
     this.shots.set([]);
@@ -302,6 +305,10 @@ export class Recorder {
       void this.db.saveSession(session);
     }
     const mainBow = slot.role() === 'bow' && this.isMainBow(slot);
+    if (mainBow && this.detectorSlot !== slot) {
+      this.detector = new ReleaseDetector(this.threshold(), slot.sensor.kind);
+      this.detectorSlot = slot;
+    }
     if (mainBow) {
       const change = this.pauseDetector.feed(sample);
       if (change === 'pause' && !this.paused()) this.beginPause('auto', t);

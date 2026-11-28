@@ -101,8 +101,8 @@ export function sampleAt(data: SensorData, i: number): MotionSample {
 }
 
 /** Runs the release detection over a whole recording; returns the release times. */
-export function detectReleases(data: SensorData, threshold: number): number[] {
-  const detector = new ReleaseDetector(threshold);
+export function detectReleases(data: SensorData, threshold: number, kind?: string): number[] {
+  const detector = new ReleaseDetector(threshold, kind);
   const out: number[] = [];
   for (let i = 0; i < data.t.length; i++) {
     const s = sampleAt(data, i);
@@ -116,13 +116,13 @@ export function detectReleases(data: SensorData, threshold: number): number[] {
  * each one ends (live, the drill only looks during its "ready" phase). Shots found with
  * the release threshold end a hold, as in the drill.
  */
-export function detectHolds(data: SensorData, limits: HoldLimits, releaseThreshold = RELEASE_G): HoldStats[] {
-  const detector = new HoldDetector(limits);
-  const releases = new ReleaseDetector(releaseThreshold);
+export function detectHolds(data: SensorData, limits: HoldLimits, releaseThreshold = RELEASE_G, kind?: string): HoldStats[] {
+  const detector = new HoldDetector(limits, kind === 'mantisx-ble');
+  const releases = new ReleaseDetector(releaseThreshold, kind);
   const out: HoldStats[] = [];
   for (let i = 0; i < data.t.length; i++) {
     const sample = sampleAt(data, i);
-    const events = releases.feed(sample) ? [detector.release(sample.time, sample.euler)].filter((e) => !!e) : detector.feed(sample);
+    const events = releases.feed(sample) ? [detector.release(sample.time)].filter((e) => !!e) : detector.feed(sample);
     for (const e of events) {
       if (e.type === 'end') {
         out.push(detector.stats());

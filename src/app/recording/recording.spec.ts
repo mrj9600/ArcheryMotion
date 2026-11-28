@@ -39,32 +39,46 @@ describe('ChunkBuffer', () => {
 });
 
 describe('ReleaseDetector', () => {
-  it('finds a jolt and ignores the next one within the cooldown', () => {
+  /** 100 Hz: the bow moved (raised and drawn) for 1 s from `from`, then held still. */
+  const gyroAt = (t: number, from: number) => (t >= from && t < from + 1000 ? [40, 0, 0] : [1, 0, 0]) as [number, number, number];
+
+  it('finds a jolt in a hold and ignores the next one within the cooldown', () => {
     const d = new ReleaseDetector(0.5);
     const hits: number[] = [];
-    for (let t = 0; t < 8000; t += 5) {
-      const jolt = t === 2000 || t === 3000 || t === 6000;
-      if (d.feed(sample(t, jolt ? [2, 0, 1] : [0, 0, 1]))) hits.push(t);
+    for (let t = 0; t < 20000; t += 10) {
+      const jolt = t === 3000 || t === 4000 || t === 14000;
+      const from = t < 10000 ? 0 : 11000; // a new raise and hold for the second shot
+      if (d.feed({ ...sample(t, jolt ? [2, 0, 1] : [0, 0, 1]), gyro: gyroAt(t, from) })) hits.push(t);
     }
-    expect(hits).toEqual([2000, 6000]);
+    expect(hits).toEqual([3000, 14000]);
   });
 
   it('uses the acceleration size for sensors without a vector', () => {
     const d = new ReleaseDetector(0.5);
-    expect(d.feed({ time: 0, accMagnitude: 0.1 })).toBe(false);
-    expect(d.feed({ time: 10, accMagnitude: 1.5 })).toBe(true);
+    for (let t = 0; t < 3000; t += 10) expect(d.feed({ time: t, gyro: gyroAt(t, 0), accMagnitude: 0.1 })).toBe(false);
+    expect(d.feed({ time: 3000, gyro: [1, 0, 0], accMagnitude: 1.5 })).toBe(true);
   });
 
-  it('ignores a jolt while the bow is turning a lot (not held at full draw)', () => {
-    // MantisX at 100 Hz: swung at 40 deg/s, then a 7 g knock; later held still and shot
-    const d = new ReleaseDetector(6);
+  it('ignores a jolt outside a hold (a knock while the bow is moved or put down)', () => {
+    // MantisX at 100 Hz: swung at 40 deg/s with a 7 g knock, then raised, held still and shot
+    const d = new ReleaseDetector(6, 'mantisx-ble');
     const hits: number[] = [];
-    for (let t = 0; t < 10000; t += 10) {
-      const swinging = t < 4000;
-      const jolt = t === 3000 || t === 8000;
-      if (d.feed({ time: t, gyro: [swinging ? 40 : 1, 0, 0], accMagnitude: jolt ? 7 : 0.1 })) hits.push(t);
+    for (let t = 0; t < 12000; t += 10) {
+      const swinging = t < 4000 || (t >= 6000 && t < 7000);
+      const pitch = t < 6000 ? 20 : t < 7000 ? 20 - (20 * (t - 6000)) / 1000 : 0; // set-up 20° down, raised to level
+      const jolt = t === 3000 || t === 10000;
+      if (d.feed({ time: t, gyro: [swinging ? 40 : 1, 0, 0], euler: [0, pitch, 0], accMagnitude: jolt ? 7 : 0.1 })) hits.push(t);
     }
-    expect(hits).toEqual([8000]);
+    expect(hits).toEqual([10000]);
+  });
+
+  it('ignores a knock on the bow held still in the set-up (nothing raised)', () => {
+    const d = new ReleaseDetector(6, 'mantisx-ble');
+    let hit = false;
+    for (let t = 0; t < 8000; t += 10) {
+      hit ||= d.feed({ time: t, gyro: gyroAt(t, 0), euler: [0, 20, 0], accMagnitude: t === 5000 ? 7 : 0.1 });
+    }
+    expect(hit).toBe(false);
   });
 });
 

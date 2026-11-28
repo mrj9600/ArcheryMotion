@@ -107,9 +107,11 @@ export class HoldDrillRunner {
     session.drill = drill;
     await this.recorder.saveSession();
 
-    this.detector = new HoldDetector();
+    // A MantisX on the bow tells the hold from the set-up by the raise onto the target
+    const kind = this.recorder.mainBow()?.sensor.kind;
+    this.detector = new HoldDetector(HOLD_LIMITS, kind === 'mantisx-ble');
     this.levelDetector = new HoldDetector({ ...HOLD_LIMITS, settleMs: LEVEL_SETTLE_MS });
-    this.releases = new ReleaseDetector(this.recorder.threshold());
+    this.releases = new ReleaseDetector(this.recorder.threshold(), kind);
     this.results.set([]);
     this.subscription = this.manager.sampleEvents.subscribe(({ slot, sample }) => {
       if (slot !== this.recorder.mainBow()) return;
@@ -125,7 +127,7 @@ export class HoldDrillRunner {
       }
       if (this.phase() !== 'ready' && this.phase() !== 'holding') return;
       if (shot) {
-        const event = this.detector.release(sample.time, sample.euler);
+        const event = this.detector.release(sample.time);
         if (event) this.onEvent(event);
         return;
       }

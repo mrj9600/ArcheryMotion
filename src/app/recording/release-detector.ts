@@ -1,4 +1,5 @@
 import { MotionSample } from '../sensors/sensor.model';
+import { HoldDetector } from '../training/hold-detector';
 
 /**
  * Default release threshold (g). In the field recordings (MantisX on a 42 lb barebow,
@@ -9,13 +10,14 @@ import { MotionSample } from '../sensors/sensor.model';
 export const RELEASE_G = 6;
 
 /**
- * At full draw the bow is held still, so a jolt while the bow is turning a lot is not a
- * release (a knock while the bow is moved). The bow's total turning (deg) from 1 s to 50 ms
- * before the jolt must stay below this. In the recordings of 23–28 November 2026 a real
- * shot turned at most 4.9°, the two false shots of 28 November 36° and 51°.
+ * A jolt counts as a release only while the bow is held at full draw: during a hold found
+ * by the hold detection (the bow raised onto the target and held still), or within this
+ * long (ms) after one ended (the bow may start to move in the release itself). A knock on
+ * the bow while it is carried, set up or taken down is then not a shot. In the recordings
+ * of 23–28 November 2026 every real shot came after at least 2.7 s of hold, the two false
+ * shots of 28 November (6.6–7.2 g while the bow was turned) in none.
  */
-export const STILL_BEFORE_DEG = 15;
-const STILL_WINDOW: [number, number] = [-1000, -50];
+export const HOLD_GRACE_MS = 500;
 
 /** Minimum time between two detected releases (ms). */
 const COOLDOWN_MS = 3000;
@@ -32,28 +34,44 @@ const BASELINE_TAU = 0.3;
 export class ReleaseDetector {
   private lastRelease = -Infinity;
   private baseline?: { acc: [number, number, number]; time: number };
-  /** The bow's turning (deg) per sample over the last second. */
-  private turns: { time: number; deg: number }[] = [];
-  private lastGyro?: number;
+  /** Follows the holds; a jolt outside one is not a release. */
+  private readonly hold: HoldDetector;
+  private holdEnded = -Infinity;
 
-  constructor(public threshold = RELEASE_G) {}
+  /** `kind`: the bow sensor's kind; a MantisX's pitch lets the hold detection check the raise. */
+  constructor(
+    public threshold = RELEASE_G,
+    kind?: string,
+  ) {
+    this.hold = new HoldDetector(undefined, kind === 'mantisx-ble');
+  }
 
-  /** How far the bow turned (deg) in the window before `time`. */
-  private turnedBefore(time: number): number {
-    let sum = 0;
-    for (const x of this.turns) if (x.time >= time + STILL_WINDOW[0] && x.time <= time + STILL_WINDOW[1]) sum += x.deg;
-    return sum;
+  /** The bow is held at full draw now (a jolt would count). */
+  get holding(): boolean {
+    return this.hold.state === 'holding';
   }
 
   /** Returns true if this sample is a release. */
   feed(sample: MotionSample): boolean {
-    if (sample.gyro) {
-      const dt = this.lastGyro === undefined ? 0 : sample.time - this.lastGyro;
-      this.lastGyro = sample.time;
-      if (dt > 0 && dt < 200) this.turns.push({ time: sample.time, deg: (Math.hypot(...sample.gyro) * dt) / 1000 });
-      while (this.turns.length && this.turns[0].time < sample.time + STILL_WINDOW[0]) this.turns.shift();
+    const held = this.hold.state === 'holding' || sample.time - this.holdEnded <= HOLD_GRACE_MS;
+    const ready = sample.time - this.lastRelease > COOLDOWN_MS && held;
+    const shot = this.jolt(sample, ready);
+    if (shot) {
+      this.hold.release(sample.time);
+      this.hold.arm();
+      this.holdEnded = -Infinity;
+    } else {
+      for (const e of this.hold.feed(sample)) {
+        if (e.type === 'end') {
+          this.holdEnded = e.time;
+          this.hold.arm();
+        }
+      }
     }
-    const ready = sample.time - this.lastRelease > COOLDOWN_MS && this.turnedBefore(sample.time) < STILL_BEFORE_DEG;
+    return shot;
+  }
+
+  private jolt(sample: MotionSample, ready: boolean): boolean {
     if (!sample.acc) {
       if (sample.accMagnitude !== undefined && ready && sample.accMagnitude > this.threshold) {
         this.lastRelease = sample.time;

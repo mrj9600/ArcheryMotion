@@ -16,6 +16,8 @@ export interface HoldLimits {
   poseAbove: number;
   poseBelow: number;
   driftLimit: number;
+  raiseDeg: number;
+  raiseLookbackMs: number;
 }
 
 export const HOLD_LIMITS: HoldLimits = {
@@ -51,13 +53,37 @@ export const HOLD_LIMITS: HoldLimits = {
    * Between shots the bow often rests 15–35° lower and just as still as at full draw.
    */
   driftLimit: 10,
+  /**
+   * A hold starts only after the bow has been raised onto the target: within
+   * raiseLookbackMs before it went still, it pointed at least this many degrees lower.
+   * This tells the hold from the set-up (where the bow is just as still, but nothing was
+   * raised) without knowing how high the target is. In the recordings of 23–28 November
+   * 2026 every shot came after a raise of 6–35° (mostly 15–25°) that took 1.0–2.5 s, on
+   * targets from 45° down to 14° up (measured over 3.5 s: at least 9°). MantisX only (its
+   * pitch is the bow's elevation).
+   */
+  raiseDeg: 6,
+  raiseLookbackMs: 3500,
 };
 
 /**
- * After a shot, the bow swings in the sling and is lowered; none of that may count as
- * the movement before a new hold (ms).
+ * Lifting the bow from where it hangs by the side is not the raise onto the target: the
+ * bow then points 75–85° down. A raise starts at most this far down (degrees; the set-up
+ * for a target 45° down was 54° down) and is at most RAISE_MAX_DEG long (seen: 39°).
  */
-const AFTER_SHOT_MS = 3000;
+const RAISE_FROM_MAX_DEG = 70;
+const RAISE_MAX_DEG = 50;
+/** No hold points further up or down than this (degrees; steepest shot seen: 45° down). */
+const HOLD_MAX_DEG = 60;
+
+
+/**
+ * After a shot, the bow swings in the sling and is lowered, and the archer often lifts it
+ * again to watch the arrow; none of that is a new hold (ms). In the recordings of 23–28
+ * November 2026 the bow was held still like this 4–7 s after a shot, and the next shot
+ * came 20 s or more later.
+ */
+const AFTER_SHOT_MS = 8000;
 
 /** Time constants (s): state speed, and the split between slow sway and fast tremor. */
 const SPEED_TAU = 0.2;
@@ -94,8 +120,9 @@ interface Second {
  * Finds a hold at full draw in the bow sensor's samples and measures how still it is.
  *
  * A hold starts when the bow has moved (raised and drawn) and then stays still for a
- * moment; from the second hold on, the bow must also point roughly like it did in the
- * first one. It ends when the bow moves fast again (let-down) or at a shot. Letting down
+ * moment. With a MantisX, the bow must also have been raised from lower down just before
+ * (see raiseDeg), so the set-up is not a hold, whatever height the target is at. In the
+ * drill a holding level can be given (setReference). It ends when the bow moves fast again (let-down) or at a shot. Letting down
  * without shooting is the usual way to end a hold in the drill, but archers may shoot.
  *
  * The angular speed is split into slow *sway* (aiming movement) and fast *tremor*
@@ -106,7 +133,15 @@ interface Second {
 export class HoldDetector {
   state: 'waiting' | 'holding' | 'ended' = 'waiting';
 
-  constructor(private readonly limits: HoldLimits = HOLD_LIMITS) {}
+  /**
+   * `elevationFromPitch`: the sensor's pitch is the bow's elevation (+ = pointing down), as
+   * for a MantisX on the bow. Only then is the raise checked; for other sensors a hold is
+   * the bow coming to rest after a movement.
+   */
+  constructor(
+    private readonly limits: HoldLimits = HOLD_LIMITS,
+    private readonly elevationFromPitch = false,
+  ) {}
 
   /** Smoothed angular speed (deg/s), useful for a live display. */
   speed = 0;
@@ -119,6 +154,8 @@ export class HoldDetector {
   private reference?: [number, number];
   private lastShot = -Infinity;
   private startPose?: [number, number];
+  /** Pitch every ~50 ms over the last seconds, for the raise check. */
+  private pitches: { time: number; pitch: number }[] = [];
 
   private start = 0;
   private end?: number;
@@ -127,7 +164,7 @@ export class HoldDetector {
   private warnings: number[] = [];
   private badRun = 0;
 
-  /** Waits for a new hold. The full-draw pose found so far is kept. */
+  /** Waits for a new hold. A holding level given with setReference is kept. */
   arm(): void {
     this.state = 'waiting';
     this.moved = false;
@@ -147,6 +184,12 @@ export class HoldDetector {
     const a = 1 - Math.exp(-dt / SWAY_TAU);
     for (let i = 0; i < 3; i++) this.slow[i] += a * (gyro[i] - this.slow[i]);
 
+    if (this.elevationFromPitch && sample.euler && Number.isFinite(sample.euler[1])) {
+      const last = this.pitches.at(-1);
+      if (!last || t - last.time >= 50) this.pitches.push({ time: t, pitch: sample.euler[1] });
+      while (this.pitches.length && this.pitches[0].time < t - this.limits.raiseLookbackMs - 5000) this.pitches.shift();
+    }
+
     const events: HoldEvent[] = [];
     if (this.state === 'waiting') {
       const afterShot = t - this.lastShot < AFTER_SHOT_MS;
@@ -155,7 +198,7 @@ export class HoldDetector {
         this.stillSince = undefined;
       } else {
         this.stillSince ??= t;
-        if (this.moved && t - this.stillSince >= this.limits.settleMs) {
+        if (this.moved && t - this.stillSince >= this.limits.settleMs && this.raised(this.stillSince, sample)) {
           events.push(this.begin(this.stillSince, 'auto', sample.euler));
         }
       }
@@ -190,18 +233,20 @@ export class HoldDetector {
   /**
    * Tells the detector that the archer shot (found by the release detection). A running
    * hold ends at the release, and a new hold needs a new movement after the bow has
-   * settled from the shot. The bow's angles at the release are a sure full-draw pose, so
-   * they become the reference that later holds must be near.
+   * settled from the shot. (The bow's angles at the release are not kept as a pose for later
+   * holds: in the field the next target is often higher or lower.)
    */
-  release(time: number, euler?: [number, number, number]): HoldEvent | undefined {
+  release(time: number): HoldEvent | undefined {
     this.lastShot = time;
-    if (euler) this.reference = [euler[0], euler[1]];
     this.moved = false;
     this.stillSince = undefined;
     return this.state === 'holding' ? this.finish(Math.max(time, this.start), 'shot') : undefined;
   }
 
-  /** Sets the full-draw pose (roll, pitch) that a new hold must be near. */
+  /**
+   * Sets the full-draw pose (roll, pitch) that a new hold must be near (the drill's holding
+   * level, where all holds are at the same height).
+   */
   setReference(euler: [number, number, number]): void {
     this.reference = [euler[0], euler[1]];
   }
@@ -257,9 +302,6 @@ export class HoldDetector {
   private finish(time: number, by: HoldEndedBy): HoldEvent {
     this.state = 'ended';
     this.end = time;
-    // Remember how the bow points at full draw, to recognise the next hold
-    const pose = this.seconds[0]?.pose;
-    if (pose && !this.reference && by !== 'shot' && time - this.start > 2000) this.reference = pose;
     return { type: 'end', time, by };
   }
 
@@ -271,6 +313,19 @@ export class HoldDetector {
       Math.abs(wrap(roll - this.startPose[0])) > this.limits.driftLimit ||
       Math.abs(wrap(pitch - this.startPose[1])) > this.limits.driftLimit
     );
+  }
+
+  /** The bow was raised (pointed at least raiseDeg lower) shortly before it went still at `stillSince`. */
+  private raised(stillSince: number, sample: MotionSample): boolean {
+    if (!this.elevationFromPitch || !sample.euler) return true;
+    const now = sample.euler[1];
+    let lowest = -Infinity;
+    for (const p of this.pitches) {
+      if (p.time >= stillSince - this.limits.raiseLookbackMs && p.time <= stillSince) lowest = Math.max(lowest, p.pitch);
+    }
+    // Positive pitch is the bow pointing down
+    const rise = lowest - now;
+    return rise >= this.limits.raiseDeg && rise <= RAISE_MAX_DEG && lowest <= RAISE_FROM_MAX_DEG && Math.abs(now) <= HOLD_MAX_DEG;
   }
 
   private inPose(sample: MotionSample): boolean {
