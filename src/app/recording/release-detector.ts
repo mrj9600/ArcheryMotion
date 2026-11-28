@@ -46,10 +46,8 @@ export class ReleaseDetector {
     this.hold = new HoldDetector(undefined, kind === 'mantisx-ble');
   }
 
-  /** The bow is held at full draw now (a jolt would count). */
-  get holding(): boolean {
-    return this.hold.state === 'holding';
-  }
+  /** A jolt now would count as a shot: the bow is held (or the hold just ended). Updated by feed(). */
+  open = false;
 
   /** Returns true if this sample is a release. */
   feed(sample: MotionSample): boolean {
@@ -68,6 +66,7 @@ export class ReleaseDetector {
         }
       }
     }
+    this.open = this.hold.state === 'holding' || sample.time - this.holdEnded <= HOLD_GRACE_MS;
     return shot;
   }
 

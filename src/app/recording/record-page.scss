@@ -258,3 +258,34 @@
   gap: 10px;
   padding: 8px 0 12px;
 }
+
+.shot-gate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #ccc);
+  color: var(--muted, #666);
+  transition: background 0.15s, color 0.15s;
+
+  .gate-dot {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+  }
+
+  &.open {
+    background: var(--ok, #2f855a);
+    border-color: var(--ok, #2f855a);
+    color: #fff;
+
+    .gate-dot {
+      background: #fff;
+      border-color: #fff;
+    }
+  }
+}

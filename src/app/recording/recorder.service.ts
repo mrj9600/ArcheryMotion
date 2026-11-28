@@ -47,6 +47,8 @@ export class Recorder {
   readonly sound = signal(true);
   /** Set while paused: saving stops, and so does the release detection. */
   readonly paused = signal<'auto' | 'manual' | undefined>(undefined);
+  /** The bow is held after a raise onto the target, so a jolt now counts as a shot. */
+  readonly shotOpen = signal(false);
 
   private t0 = 0;
   private tracks = new Map<SensorSlot, Track>();
@@ -109,6 +111,7 @@ export class Recorder {
     this.watchTimer = setInterval(() => this.checkData(), 1000);
     this.detector = new ReleaseDetector(this.threshold());
     this.detectorSlot = undefined;
+    this.shotOpen.set(false);
     this.pauseDetector = new PauseDetector();
     this.paused.set(undefined);
     this.shots.set([]);
@@ -317,6 +320,7 @@ export class Recorder {
     // The live view shows the movement also during a pause
     this.live.add(slot, t, sample, mainBow);
     if (this.paused()) {
+      if (mainBow) this.shotOpen.set(false);
       track.recent.push({ t, sample });
       while (track.recent.length && t - track.recent[0].t > PRE_RESUME_MS) track.recent.shift();
       return;
@@ -326,6 +330,7 @@ export class Recorder {
     if (mainBow && this.detector.feed(sample)) {
       void this.addShot(t, 'auto');
     }
+    if (mainBow) this.shotOpen.set(this.detector.open);
   }
 
   /** Only the first bow sensor detects releases. */

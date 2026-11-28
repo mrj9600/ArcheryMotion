@@ -207,6 +207,16 @@
         <span>{{ recorder.paused() ? 'Pause' : 'Optager' }} {{ elapsed() }}</span>
         <span class="count">{{ session.shotCount }} <small>skud</small></span>
       </div>
+      @if (!recorder.paused()) {
+        <div class="shot-gate" [class.open]="recorder.shotOpen()" role="status">
+          <span class="gate-dot"></span>
+          @if (recorder.shotOpen()) {
+            <span><strong>Klar til skud</strong>: buen holdes</span>
+          } @else {
+            <span>Venter på hold: hæv buen op på målet og hold den stille</span>
+          }
+        </div>
+      }
       @if (session.focus; as focus) {
         <div class="focus">
           <span>Fokus: <strong>{{ focus.label }}</strong></span>
