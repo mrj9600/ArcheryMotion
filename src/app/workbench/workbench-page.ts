@@ -54,10 +54,8 @@ export class WorkbenchPage {
     { key: 'still', label: 'Roligt under (°/s)' },
     { key: 'end', label: 'Slut over (°/s)' },
     { key: 'settleMs', label: 'Roligt i (ms)' },
-    { key: 'poseTolerance', label: 'Samme cant (±°)' },
-    { key: 'poseAbove', label: 'Højst over fuldt træk (°)' },
-    { key: 'poseBelow', label: 'Højst under fuldt træk (°)' },
     { key: 'driftLimit', label: 'Flyt under hold (°)' },
+    { key: 'raiseDeg', label: 'Løftet op på målet (°, MantisX)' },
   ];
 
   readonly header = computed(() => this.wb.recording()?.header);
@@ -128,8 +126,10 @@ export class WorkbenchPage {
 
   /** Shows a shot: 4 s before the release (aiming) to 2 s after (follow-through). */
   /** The shot being played back and the other shots to compare with. */
+  /** The shot played back: the one clicked, or the first shot. */
+  readonly shownShotId = computed(() => this.wb.replayShotId() ?? this.wb.shots().find((s) => !s.discarded && this.wb.replays().has(s.id))?.id);
   readonly replay = computed(() => {
-    const id = this.wb.replayShotId();
+    const id = this.shownShotId();
     return id ? this.wb.replays().get(id) : undefined;
   });
   readonly otherReplays = computed(() => [...this.wb.replays().values()]);
@@ -138,6 +138,8 @@ export class WorkbenchPage {
   openShot(shot: { id: string; releaseTime: number }): void {
     this.showShot(shot.releaseTime);
     this.wb.replayShotId.set(shot.id);
+    // The playback is above the table
+    document.getElementById('afspilning')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   /** Shows the whole shot, from the raise to the let-down, with a little room on both sides. */

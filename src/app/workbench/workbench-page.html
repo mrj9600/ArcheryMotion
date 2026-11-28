@@ -40,6 +40,137 @@
   </section>
 
   @if (header()) {
+    @if (replay(); as tr) {
+      <section class="card" id="afspilning">
+        <h2>Afspilning</h2>
+        <app-shot-replay [trace]="tr" [others]="otherReplays()" />
+        <p class="muted small">
+          Fra buen løftes fra opsætningen, til den tages ned. Buen set bagfra: prikken er, hvor buen peger (op er toppen mod dig, ned er toppen væk fra
+          dig), og stregen er buens cant. Armen: hvor meget den del af armen, sensoren sidder på, har flyttet sig. Alt er regnet fra sigtet (0), så
+          sporet viser, hvor buen og armen kom fra og gik hen. Over flere sekunder kan sporet glide lidt (under 0,5° pr. sekund).
+        </p>
+      </section>
+    } @else if (wb.replays().size) {
+      <section class="card">
+        <h2>Afspilning</h2>
+        <p class="muted">Klik på et skud i tabellen for at afspille det.</p>
+      </section>
+    }
+
+    <section class="card">
+      <h2>Skud</h2>
+      @if (wb.shotMatches().length || wb.extraReleases().length) {
+        <table class="events">
+          <thead>
+            <tr>
+              <th>#</th><th>Tid</th><th>Mærker{{ header()?.session?.focus ? ' og fokus' : '' }}</th>
+              @if (wb.releaseTurns().size) {
+                <th title="Hvor meget buen drejede fra sigtet (0,35 s før slippet) til 0,25 s efter">Buen i slippet</th>
+              }
+              @for (a of wb.arms(); track a.sensor) {
+                <th title="Fra 1 s til 0,35 s før slippet">{{ a.label }} i holdet</th>
+                <th title="Fra sigtet (0,35 s før) til 0,25 s efter slippet">{{ a.label }} i slippet</th>
+                <th title="Tid efter slippet, til armen er 10° under holdet">Ned efter</th>
+              }
+              <th>Fundet nu</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (m of wb.shotMatches(); track m.shot.id) {
+              <tr (click)="openShot(m.shot)" [class.discarded]="m.shot.discarded" [class.selected]="shownShotId() === m.shot.id">
+                <td>{{ m.shot.number }}</td>
+                <td>{{ time(m.shot.releaseTime) }}</td>
+                <td>
+                  {{ shotTarget(m.shot) }}@if (m.shot.distance) {, {{ m.shot.distance }} m}@if (m.shot.crawl) {, {{ m.shot.crawl }}}
+                  {{ m.shot.selfRating === 'good' ? '👍' : m.shot.selfRating === 'bad' ? '👎' : '' }}{{ m.shot.trigger === 'manual' ? ' (manuelt)' : '' }}
+                  {{ m.shot.discarded ? ' fejludløsning' : '' }}
+                </td>
+                @if (wb.releaseTurns().size) {
+                  <td>{{ turnLabel(m.shot.id) }}</td>
+                }
+                @for (a of wb.arms(); track a.sensor) {
+                  <td>{{ armLabel(a.shots.get(m.shot.id)?.hold) }}</td>
+                  <td>{{ armLabel(a.shots.get(m.shot.id)?.release) }}</td>
+                  <td>{{ downLabel(a.shots.get(m.shot.id)?.downAfter) }}</td>
+                }
+                <td>{{ m.found ? '✓' : '–' }}</td>
+              </tr>
+            }
+            @for (r of wb.extraReleases(); track r) {
+              <tr class="extra" (click)="showShot(r)">
+                <td></td>
+                <td>{{ time(r) }}</td>
+                <td>slip fundet nu, ikke optaget som skud</td>
+                @if (wb.releaseTurns().size) {
+                  <td></td>
+                }
+                @for (a of wb.arms(); track a.sensor) {
+                  <td></td><td></td><td></td>
+                }
+                <td>ny</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="muted">Ingen skud i optagelsen.</p>
+      }
+      @if (wb.releaseTurns().size) {
+        <p class="muted small">
+          Sigtet er 0,3–0,4 s før slippet, hvor buen peger, som du vil have den. Vinkler og nulpunkter tages derfra, fordi der kan ske meget lige
+          omkring slippet. Buen i slippet: hvor langt buen drejede fra sigtet til 0,25 s efter slippet, op/ned og venstre/højre set fra skytten. Op er som ved et skud
+          opad: toppen går mod skytten. Ned: toppen går væk fra skytten. Venstre/højre er, hvor buen peger, og kan være både vrid i hånden og
+          buearmen, der går.
+        </p>
+      }
+      @for (a of wb.arms(); track a.sensor) {
+        <p class="muted small">
+          {{ a.label }}, {{ a.placement ? 'sensoren sad: ' + a.placement.toLowerCase() : 'placeringen er ikke angivet i optagelsen' }}. Op/ned og venstre/højre set fra skytten. Sensorens retninger er fundet ud fra løftet fra opsætningen til fuldt træk i
+          {{ a.axes.shots }} skud (afvigelse højst {{ a.axes.spread.toFixed(0) }}°{{ a.axes.spread > 15 ? ', sensoren kan have flyttet sig' : '' }}).
+          Den måler kun den del af armen, den sidder på.
+          @if (a.paired) {
+            Optagelsen er lavet med en version, hvor MantisX' tid var forskudt, så skuddene er parret ud fra rystet i slippet.
+          }
+        </p>
+      }
+    </section>
+
+    <section class="card">
+      <h2>Detektion</h2>
+      <p class="muted small">Kører skud- og holdedetektionen igen på optagelsen med de grænser, du vælger her.</p>
+      <div class="detect">
+        <label class="field">
+          Sensor
+          <select [ngModel]="wb.detectSensor()" (ngModelChange)="wb.detectSensor.set(+$event)">
+            @for (s of wb.sensors(); track s.index) {
+              <option [ngValue]="s.index">{{ s.name }} ({{ s.role }})</option>
+            }
+          </select>
+        </label>
+        <label class="field">
+          Slip ved
+          <select [ngModel]="wb.threshold()" (ngModelChange)="wb.threshold.set(+$event)">
+            @for (g of thresholds; track g) {
+              <option [ngValue]="g">{{ g }} g</option>
+            }
+          </select>
+        </label>
+        @for (f of limitFields; track f.key) {
+          <label class="field">
+            {{ f.label }}
+            <input type="number" inputmode="decimal" [ngModel]="wb.limits()[f.key]" (ngModelChange)="setLimit(f.key, $event)" />
+          </label>
+        }
+      </div>
+      <div class="actions">
+        <button class="secondary" (click)="wb.resetDetection()">Nulstil til appens grænser</button>
+      </div>
+      <p>
+        <strong>Skud:</strong> {{ found() }} af {{ realShots() }} optagne skud findes nu, plus {{ wb.extraReleases().length }} slip, der ikke er
+        optaget som skud. <strong>Hold:</strong> {{ wb.holds().length }} fundet nu@if (wb.drill(); as d) {, {{ d.results.length }} i øvelsen}.
+      </p>
+    </section>
+
     <section class="card sticky">
       @if (overview(); as ov) {
         <app-signal-plot
@@ -107,141 +238,9 @@
       </p>
     </section>
 
-    <section class="card">
-      <h2>Detektion</h2>
-      <p class="muted small">Kører skud- og holdedetektionen igen på optagelsen med de grænser, du vælger her.</p>
-      <div class="detect">
-        <label class="field">
-          Sensor
-          <select [ngModel]="wb.detectSensor()" (ngModelChange)="wb.detectSensor.set(+$event)">
-            @for (s of wb.sensors(); track s.index) {
-              <option [ngValue]="s.index">{{ s.name }} ({{ s.role }})</option>
-            }
-          </select>
-        </label>
-        <label class="field">
-          Slip ved
-          <select [ngModel]="wb.threshold()" (ngModelChange)="wb.threshold.set(+$event)">
-            @for (g of thresholds; track g) {
-              <option [ngValue]="g">{{ g }} g</option>
-            }
-          </select>
-        </label>
-        @for (f of limitFields; track f.key) {
-          <label class="field">
-            {{ f.label }}
-            <input type="number" inputmode="decimal" [ngModel]="wb.limits()[f.key]" (ngModelChange)="setLimit(f.key, $event)" />
-          </label>
-        }
-      </div>
-      <div class="actions">
-        <button class="secondary" (click)="wb.resetDetection()">Nulstil til appens grænser</button>
-      </div>
-      <p>
-        <strong>Skud:</strong> {{ found() }} af {{ realShots() }} optagne skud findes nu, plus {{ wb.extraReleases().length }} slip, der ikke er
-        optaget som skud. <strong>Hold:</strong> {{ wb.holds().length }} fundet nu@if (wb.drill(); as d) {, {{ d.results.length }} i øvelsen}.
-      </p>
-    </section>
-
-    <section class="card">
-      <h2>Skud</h2>
-      @if (wb.shotMatches().length || wb.extraReleases().length) {
-        <table class="events">
-          <thead>
-            <tr>
-              <th>#</th><th>Tid</th><th>Mærker{{ header()?.session?.focus ? ' og fokus' : '' }}</th>
-              @if (wb.releaseTurns().size) {
-                <th title="Hvor meget buen drejede fra sigtet (0,35 s før slippet) til 0,25 s efter">Buen i slippet</th>
-              }
-              @for (a of wb.arms(); track a.sensor) {
-                <th title="Fra 1 s til 0,35 s før slippet">{{ a.label }} i holdet</th>
-                <th title="Fra sigtet (0,35 s før) til 0,25 s efter slippet">{{ a.label }} i slippet</th>
-                <th title="Tid efter slippet, til armen er 10° under holdet">Ned efter</th>
-              }
-              <th>Fundet nu</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (m of wb.shotMatches(); track m.shot.id) {
-              <tr (click)="openShot(m.shot)" [class.discarded]="m.shot.discarded" [class.selected]="wb.replayShotId() === m.shot.id">
-                <td>{{ m.shot.number }}</td>
-                <td>{{ time(m.shot.releaseTime) }}</td>
-                <td>
-                  {{ shotTarget(m.shot) }}@if (m.shot.distance) {, {{ m.shot.distance }} m}@if (m.shot.crawl) {, {{ m.shot.crawl }}}
-                  {{ m.shot.selfRating === 'good' ? '👍' : m.shot.selfRating === 'bad' ? '👎' : '' }}{{ m.shot.trigger === 'manual' ? ' (manuelt)' : '' }}
-                  {{ m.shot.discarded ? ' fejludløsning' : '' }}
-                </td>
-                @if (wb.releaseTurns().size) {
-                  <td>{{ turnLabel(m.shot.id) }}</td>
-                }
-                @for (a of wb.arms(); track a.sensor) {
-                  <td>{{ armLabel(a.shots.get(m.shot.id)?.hold) }}</td>
-                  <td>{{ armLabel(a.shots.get(m.shot.id)?.release) }}</td>
-                  <td>{{ downLabel(a.shots.get(m.shot.id)?.downAfter) }}</td>
-                }
-                <td>{{ m.found ? '✓' : '–' }}</td>
-              </tr>
-            }
-            @for (r of wb.extraReleases(); track r) {
-              <tr class="extra" (click)="showShot(r)">
-                <td></td>
-                <td>{{ time(r) }}</td>
-                <td>slip fundet nu, ikke optaget som skud</td>
-                @if (wb.releaseTurns().size) {
-                  <td></td>
-                }
-                @for (a of wb.arms(); track a.sensor) {
-                  <td></td><td></td><td></td>
-                }
-                <td>ny</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      } @else {
-        <p class="muted">Ingen skud i optagelsen.</p>
-      }
-      @if (wb.releaseTurns().size) {
-        <p class="muted small">
-          Sigtet er 0,3–0,4 s før slippet, hvor buen peger, som du vil have den. Vinkler og nulpunkter tages derfra, fordi der kan ske meget lige
-          omkring slippet. Buen i slippet: hvor langt buen drejede fra sigtet til 0,25 s efter slippet, op/ned og venstre/højre set fra skytten. Op er som ved et skud
-          opad: toppen går mod skytten. Ned: toppen går væk fra skytten. Venstre/højre er, hvor buen peger, og kan være både vrid i hånden og
-          buearmen, der går.
-        </p>
-      }
-      @for (a of wb.arms(); track a.sensor) {
-        <p class="muted small">
-          {{ a.label }}, {{ a.placement ? 'sensoren sad: ' + a.placement.toLowerCase() : 'placeringen er ikke angivet i optagelsen' }}. Op/ned og venstre/højre set fra skytten. Sensorens retninger er fundet ud fra løftet fra opsætningen til fuldt træk i
-          {{ a.axes.shots }} skud (afvigelse højst {{ a.axes.spread.toFixed(0) }}°{{ a.axes.spread > 15 ? ', sensoren kan have flyttet sig' : '' }}).
-          Den måler kun den del af armen, den sidder på.
-          @if (a.paired) {
-            Optagelsen er lavet med en version, hvor MantisX' tid var forskudt, så skuddene er parret ud fra rystet i slippet.
-          }
-        </p>
-      }
-    </section>
-
-    @if (replay(); as tr) {
+    @if (wb.drill(); as d) {
       <section class="card">
-        <h2>Afspilning</h2>
-        <app-shot-replay [trace]="tr" [others]="otherReplays()" />
-        <p class="muted small">
-          Fra buen løftes fra opsætningen, til den tages ned. Buen set bagfra: prikken er, hvor buen peger (op er toppen mod dig, ned er toppen væk fra
-          dig), og stregen er buens cant. Armen: hvor meget den del af armen, sensoren sidder på, har flyttet sig. Alt er regnet fra sigtet (0), så
-          sporet viser, hvor buen og armen kom fra og gik hen. Over flere sekunder kan sporet glide lidt (under 0,5° pr. sekund).
-        </p>
-      </section>
-    } @else if (wb.replays().size) {
-      <section class="card">
-        <h2>Afspilning</h2>
-        <p class="muted">Klik på et skud i tabellen for at afspille det.</p>
-      </section>
-    }
-
-    <section class="card">
-      <h2>Hold</h2>
-      @if (wb.drill(); as d) {
-        <h3>I øvelsen ({{ d.reps }} × {{ d.holdSeconds }} s)</h3>
+        <h2>Holdeøvelsen ({{ d.reps }} × {{ d.holdSeconds }} s)</h2>
         <table class="events">
           <thead>
             <tr><th>#</th><th>Start</th><th>Holdt</th><th>God form</th><th>Udsving</th><th>Rystelse</th><th>Drift</th></tr>
@@ -260,30 +259,7 @@
             }
           </tbody>
         </table>
-      }
-      <h3>Fundet nu med grænserne ovenfor</h3>
-      @if (wb.holds().length) {
-        <table class="events">
-          <thead>
-            <tr><th>#</th><th>Start</th><th>Holdt</th><th>God form</th><th>Udsving</th><th>Rystelse</th><th>Drift</th></tr>
-          </thead>
-          <tbody>
-            @for (h of wb.holds(); track h.start; let i = $index) {
-              <tr (click)="showHold(h.start, h.end ?? h.start + h.heldMs)">
-                <td>{{ i + 1 }}</td>
-                <td>{{ time(h.start) }}</td>
-                <td>{{ seconds(h.heldMs) }} s</td>
-                <td>{{ seconds(h.goodFormMs) }} s</td>
-                <td>{{ h.sway | number: '1.1-1' }}</td>
-                <td>{{ h.tremor | number: '1.1-1' }}</td>
-                <td>{{ h.drift !== undefined ? (h.drift | number: '1.1-1') + '°' : '–' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      } @else {
-        <p class="muted">Ingen hold fundet.</p>
-      }
-    </section>
+      </section>
+    }
   }
 </div>

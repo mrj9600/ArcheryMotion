@@ -88,7 +88,7 @@ export class Workbench {
 
   readonly releases = computed(() => {
     const data = this.recording()?.sensors[this.detectSensor()];
-    return data ? detectReleases(data, this.threshold(), this.sensors()[this.detectSensor()]?.kind) : [];
+    return data ? detectReleases(data, this.threshold(), this.sensors()[this.detectSensor()]?.kind, this.limits()) : [];
   });
 
   readonly holds = computed(() => {

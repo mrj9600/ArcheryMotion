@@ -101,8 +101,8 @@ export function sampleAt(data: SensorData, i: number): MotionSample {
 }
 
 /** Runs the release detection over a whole recording; returns the release times. */
-export function detectReleases(data: SensorData, threshold: number, kind?: string): number[] {
-  const detector = new ReleaseDetector(threshold, kind);
+export function detectReleases(data: SensorData, threshold: number, kind?: string, limits?: HoldLimits): number[] {
+  const detector = new ReleaseDetector(threshold, kind, limits);
   const out: number[] = [];
   for (let i = 0; i < data.t.length; i++) {
     const s = sampleAt(data, i);
@@ -118,7 +118,7 @@ export function detectReleases(data: SensorData, threshold: number, kind?: strin
  */
 export function detectHolds(data: SensorData, limits: HoldLimits, releaseThreshold = RELEASE_G, kind?: string): HoldStats[] {
   const detector = new HoldDetector(limits, kind === 'mantisx-ble');
-  const releases = new ReleaseDetector(releaseThreshold, kind);
+  const releases = new ReleaseDetector(releaseThreshold, kind, limits);
   const out: HoldStats[] = [];
   for (let i = 0; i < data.t.length; i++) {
     const sample = sampleAt(data, i);

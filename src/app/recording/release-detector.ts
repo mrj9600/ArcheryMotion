@@ -1,5 +1,5 @@
 import { MotionSample } from '../sensors/sensor.model';
-import { HoldDetector } from '../training/hold-detector';
+import { HOLD_LIMITS, HoldDetector, HoldLimits } from '../training/hold-detector';
 
 /**
  * Default release threshold (g). In the field recordings (MantisX on a 42 lb barebow,
@@ -42,8 +42,9 @@ export class ReleaseDetector {
   constructor(
     public threshold = RELEASE_G,
     kind?: string,
+    limits: HoldLimits = HOLD_LIMITS,
   ) {
-    this.hold = new HoldDetector(undefined, kind === 'mantisx-ble');
+    this.hold = new HoldDetector(limits, kind === 'mantisx-ble');
   }
 
   /** A jolt now would count as a shot: the bow is held (or the hold just ended). Updated by feed(). */
