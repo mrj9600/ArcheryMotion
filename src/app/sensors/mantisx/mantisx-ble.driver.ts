@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { Subject } from 'rxjs';
+import { BurstGuard } from '../burst-guard';
 import { MotionSample, MotionSensor, SensorDriver, SensorStatus } from '../sensor.model';
 import { MANTIS_GYRO_FULL_SCALE, mantisEuler, parseMantisPacket } from './mantisx-protocol';
 
@@ -87,6 +88,12 @@ class MantisXBleSensor implements MotionSensor {
   private data?: BluetoothRemoteGATTCharacteristic;
   private lastPacket?: number;
   private readonly clock = new PacketClock();
+  /**
+   * About 340 Hz is measured; four times that is a held-back burst. Samples of a burst are
+   * kept only when the packet counter shows that nothing is missing, so the clock can place
+   * them where they belong; otherwise they are left out (see BurstGuard).
+   */
+  private readonly burst = new BurstGuard(1360);
   /** Running estimate of the time between samples (ms); measured ~340 Hz. */
   private sampleMs = 1000 / 340;
 
@@ -150,6 +157,7 @@ class MantisXBleSensor implements MotionSensor {
     this.lastPacket = arrival;
     if (measured >= MIN_SAMPLE_MS && measured <= MAX_SAMPLE_MS) this.sampleMs += 0.05 * (measured - this.sampleMs);
     const time = this.clock.endTime(arrival, n, this.sampleMs, packet.counter);
+    if (this.burst.check(arrival, n) && !this.clock.continued) return;
     packet.samples.forEach((s, i) => {
       this._samples.next({
         time: time - (n - 1 - i) * this.sampleMs,
@@ -182,8 +190,12 @@ export class PacketClock {
   /** Arrival time and lag when the packets started arriving behind. */
   private behind?: { arrival: number; lag: number; burst: boolean };
 
+  /** The last packet continued from the one before at the sensor's rate (none missing). */
+  continued = false;
+
   endTime(arrival: number, n: number, sampleMs: number, counter: number): number {
     const time = this.decide(arrival, n, sampleMs, counter);
+    this.continued = this.lastTime !== undefined && Math.abs(time - (this.lastTime + n * sampleMs)) < 1e-6;
     this.lastCounter = counter;
     this.lastTime = time;
     return time;

@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { Subject } from 'rxjs';
+import { BurstGuard } from '../burst-guard';
 import { MotionSample, MotionSensor, SensorDriver, SensorStatus } from '../sensor.model';
 
 /**
@@ -78,6 +79,8 @@ class WitMotionBleSensor implements MotionSensor {
   private sampleMs?: number;
   private lastNotify?: number;
   private lastTime = -Infinity;
+  /** At most 200 Hz is measured; four times that is a held-back burst (see BurstGuard). */
+  private readonly burst = new BurstGuard(800);
 
   constructor(
     private readonly device: BluetoothDevice,
@@ -174,6 +177,11 @@ class WitMotionBleSensor implements MotionSensor {
   private emitMotion(packets: DataView[]): void {
     const now = performance.now();
     const n = packets.length;
+    if (this.burst.check(now, n)) {
+      // Left out: a gap in the data instead of samples at guessed times
+      this.lastNotify = now;
+      return;
+    }
     if (this.lastNotify !== undefined) {
       const measured = (now - this.lastNotify) / n;
       // Skip pauses (dropped notifications) once there is an estimate

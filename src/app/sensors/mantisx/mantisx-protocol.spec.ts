@@ -71,6 +71,7 @@ describe('PacketClock', () => {
       last = clock.endTime(115000 + i * 0.01, 3, ms, counter);
     }
     expect(last).toBeCloseTo(1000 + 30000 * ms, 3);
+    expect(clock.continued).toBe(true); // kept, though it is a burst
   });
 
   it('goes back to the arrival time when the sensor sends in real time after a silence', () => {
@@ -86,6 +87,8 @@ describe('PacketClock', () => {
   });
 
   it('jumps to the arrival time after lost packets', () => {
-    expect(clockAt(1000).endTime(115000, 3, ms, 9)).toBe(115000);
+    const clock = clockAt(1000);
+    expect(clock.endTime(115000, 3, ms, 9)).toBe(115000);
+    expect(clock.continued).toBe(false); // left out if it is a burst
   });
 });
