@@ -257,7 +257,7 @@
         </label>
         <label class="check">
           <input type="checkbox" [checked]="recorder.sound()" (change)="recorder.sound.set($any($event.target).checked)" />
-          Lyd ved skud
+          Lyd ved hold og skud
         </label>
         @if (recorder.paused()) {
           <button (click)="recorder.resume()">Fortsæt</button>

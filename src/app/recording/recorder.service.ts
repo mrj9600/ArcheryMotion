@@ -330,7 +330,11 @@ export class Recorder {
     if (mainBow && this.detector.feed(sample)) {
       void this.addShot(t, 'auto');
     }
-    if (mainBow) this.shotOpen.set(this.detector.open);
+    if (mainBow && this.detector.open !== this.shotOpen()) {
+      // A soft, short tick when the hold starts: a shot can come now
+      if (this.detector.open && this.sound()) beep(600, 40, 0.15);
+      this.shotOpen.set(this.detector.open);
+    }
   }
 
   /** Only the first bow sensor detects releases. */

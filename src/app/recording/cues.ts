@@ -1,14 +1,14 @@
 let audio: AudioContext | undefined;
 
 /** Short tone. Call once from a user gesture first (e.g. "Start") so audio is allowed. */
-export function beep(frequency = 880, durationMs = 120): void {
+export function beep(frequency = 880, durationMs = 120, volume = 0.3): void {
   try {
     audio ??= new AudioContext();
     if (audio.state === 'suspended') void audio.resume();
     const osc = audio.createOscillator();
     const gain = audio.createGain();
     osc.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.3, audio.currentTime);
+    gain.gain.setValueAtTime(volume, audio.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + durationMs / 1000);
     osc.connect(gain).connect(audio.destination);
     osc.start();
