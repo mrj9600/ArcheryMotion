@@ -247,6 +247,8 @@ interface View {
       font-size: 13px;
       margin: 4px 0 0;
       font-variant-numeric: tabular-nums;
+      /* Each value on its own line: the text keeps its height while the shot plays */
+      white-space: pre-line;
     }
     .legend {
       font-size: 13px;
@@ -301,11 +303,11 @@ export class ShotReplay implements OnDestroy {
   readonly poseLabel = computed(() => {
     const p = cubePose(this.trace(), this.index());
     const f = (x: number) => Math.abs(x).toLocaleString('da-DK', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°';
-    const move = `${p.split ? 'Buearmen' : 'Buen'}: ${p.up >= 0 ? 'op' : 'ned'} ${f(p.up)}, ${p.right >= 0 ? 'højre' : 'venstre'} ${f(p.right)}`;
-    const turn = p.split
-      ? ` · i hånden: vrid ${p.twist >= 0 ? 'højre' : 'venstre'} ${f(p.twist)}, toppen ${p.tip >= 0 ? 'mod dig' : 'væk fra dig'} ${f(p.tip)}`
-      : '';
-    return `${move}${turn} · cant ${p.cant >= 0 ? 'højre' : 'venstre'} ${f(p.cant)} (fra sigtet)`;
+    // One short line per value, so the number of lines stays the same while it plays
+    const lines = [`${p.split ? 'Buearmen' : 'Buen'}: ${p.up >= 0 ? 'op' : 'ned'} ${f(p.up)}, ${p.right >= 0 ? 'højre' : 'venstre'} ${f(p.right)}`];
+    if (p.split) lines.push(`Vrid i hånden: ${p.twist >= 0 ? 'højre' : 'venstre'} ${f(p.twist)}`, `Toppen ${p.tip >= 0 ? 'mod dig' : 'væk fra dig'} ${f(p.tip)}`);
+    lines.push(`Cant ${p.cant >= 0 ? 'højre' : 'venstre'} ${f(p.cant)} (fra sigtet)`);
+    return lines.join('\n');
   });
 
   armLabel(k: number): string {
@@ -313,7 +315,7 @@ export class ShotReplay implements OnDestroy {
     if (!arm) return '';
     const p = armPose(arm, this.index());
     const f = (x: number) => Math.abs(x).toLocaleString('da-DK', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°';
-    return `${p.up >= 0 ? 'op' : 'ned'} ${f(p.up)}, ${p.right >= 0 ? 'højre' : 'venstre'} ${f(p.right)} · drejet om armen ${p.cant >= 0 ? 'højre' : 'venstre'} ${f(p.cant)} (fra sigtet)`;
+    return `${p.up >= 0 ? 'Op' : 'Ned'} ${f(p.up)}, ${p.right >= 0 ? 'højre' : 'venstre'} ${f(p.right)}\nDrejet om armen ${p.cant >= 0 ? 'højre' : 'venstre'} ${f(p.cant)} (fra sigtet)`;
   }
 
   /** A position in view units, squeezed so far movements stay in the view. */
@@ -409,8 +411,8 @@ export class ShotReplay implements OnDestroy {
     const f = (x: number) => Math.abs(x).toLocaleString('da-DK', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°';
     const up = `${v.up[i] >= 0 ? 'op' : 'ned'} ${f(v.up[i])}`;
     const right = `${v.right[i] >= 0 ? 'højre' : 'venstre'} ${f(v.right[i])}`;
-    const cant = v.cant ? ` · cant ${v.cant[i] >= 0 ? 'højre' : 'venstre'} ${f(v.cant[i])}` : '';
-    return `${up} · ${right}${cant} (fra sigtet)`;
+    const cant = v.cant ? `\nCant ${v.cant[i] >= 0 ? 'højre' : 'venstre'} ${f(v.cant[i])}` : '';
+    return `${up}, ${right}${cant} (fra sigtet)`;
   }
 
   seek(t: number): void {
