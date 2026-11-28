@@ -92,7 +92,9 @@
       <h2>Sensorer</h2>
       <div class="actions">
         <button (click)="connect()" [disabled]="busy() || !manager.bluetoothAvailable">{{ busy() ? 'Forbinder…' : 'Forbind' }}</button>
-        <button class="secondary" (click)="manager.addSimulated()">Simuleret</button>
+        @if (devMachine) {
+          <button class="secondary" (click)="manager.addSimulated()">Simuleret</button>
+        }
       </div>
     </div>
     <label class="check">

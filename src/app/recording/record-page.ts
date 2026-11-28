@@ -28,6 +28,11 @@ export class RecordPage implements OnDestroy {
   readonly drill = inject(HoldDrillRunner);
 
   readonly roles = SENSOR_ROLES;
+  /**
+   * The simulated sensor is only for testing the app on the development machine: it gives no
+   * shots and is not a MantisX, so on the phone it is only a button to hit by mistake.
+   */
+  readonly devMachine = ['localhost', '127.0.0.1'].includes(location.hostname);
   readonly targets = TARGET_ELEVATIONS;
   readonly thresholds = [0.5, 1, 2, 3, 4, 6, 8];
 
