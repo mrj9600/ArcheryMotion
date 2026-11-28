@@ -1,6 +1,6 @@
 import { SensorData } from '../recording/recording-file';
 import { ArmAxes } from './arm-motion';
-import { BowMotion } from './bow-motion';
+import { AIM_WINDOW, BowMotion } from './bow-motion';
 
 /** One shot ready to be played back, sampled evenly from the raise to the let-down. */
 export interface ReplayTrace {
@@ -9,10 +9,10 @@ export interface ReplayTrace {
   rating?: 'good' | 'bad';
   /** ms from the release (negative before), every STEP_MS. */
   t: Float32Array;
-  /** Where the bow points (degrees), 0 at the release: + up (top toward the archer), + right. */
+  /** Where the bow points (degrees), 0 at the aim (AIM_WINDOW): + up (top toward the archer), + right. */
   bow: { up: Float32Array; right: Float32Array; cant: Float32Array };
   /**
-   * Each arm sensor: how far the arm has moved (degrees), 0 at the release, and how far it
+   * Each arm sensor: how far the arm has moved (degrees), 0 at the aim, and how far it
    * has turned about its own length (+ top to the right, as the cant).
    */
   arms: { label: string; role: string; up: Float32Array; right: Float32Array; roll: Float32Array }[];
@@ -59,9 +59,17 @@ function integrate(t: Float64Array, rate: (k: number) => number, zero: number, g
     }
     out[i] = sum;
   }
-  // 0 at the release
-  const z = Math.max(0, Math.min(grid.length - 1, Math.round(-grid[0] / STEP_MS)));
-  const base = out[z];
+  // 0 at the aim: the mean over AIM_WINDOW (or the release, if the trace starts later)
+  let base = 0;
+  let n = 0;
+  for (let i = 0; i < grid.length; i++) {
+    if (grid[i] >= AIM_WINDOW[0] && grid[i] <= AIM_WINDOW[1]) {
+      base += out[i];
+      n++;
+    }
+  }
+  if (n) base /= n;
+  else base = out[Math.max(0, Math.min(grid.length - 1, Math.round(-grid[0] / STEP_MS)))];
   for (let i = 0; i < out.length; i++) out[i] -= base;
   return out;
 }

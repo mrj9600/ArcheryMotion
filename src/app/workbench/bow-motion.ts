@@ -56,8 +56,18 @@ export interface ReleaseTurn {
   right: number;
 }
 
-/** From just before the release (ms) to the end of the window, the first follow-through. */
-export const RELEASE_TURN_WINDOW: [number, number] = [-50, 250];
+/**
+ * The aim: 400 to 300 ms before the release (ms). Directions, angles and zero points are
+ * taken here, where the bow points where the archer means it to. Right around the release
+ * a lot can happen (nerves, a collapse, the bow arm moving), and that is what is measured
+ * against this point, not part of it (the archer's judgement, 28 November 2026).
+ */
+export const AIM_WINDOW: [number, number] = [-400, -300];
+/** The middle of the aim (ms before the release): the start of "the release". */
+export const AIM_AT = (AIM_WINDOW[0] + AIM_WINDOW[1]) / 2;
+
+/** From the aim (ms) to the end of the window, the first follow-through. */
+export const RELEASE_TURN_WINDOW: [number, number] = [AIM_AT, 250];
 
 /** Index of the first sample at or after `time`. */
 function firstAt(t: Float64Array, time: number): number {
@@ -110,13 +120,13 @@ function medianPitch(t: Float64Array, euler: Float32Array, from: number, to: num
 export const LEVEL_DEG = 5;
 
 /**
- * Where the bow pointed at the release, in degrees above level (+ up, − down): the median
- * pitch from 300 to 50 ms before the release, when the bow is held still at the target.
+ * Where the bow pointed at the aim, in degrees above level (+ up, − down): the median
+ * pitch over AIM_WINDOW (400 to 300 ms before the release).
  * MantisX only. This measures the target's angle better than a button pressed in the field.
  */
 export function elevationAt(data: SensorData, kind: string, releaseTime: number): number | undefined {
   if (kind !== 'mantisx-ble' || !data.euler) return undefined;
-  const pitch = medianPitch(data.t, data.euler, releaseTime - 300, releaseTime - 50);
+  const pitch = medianPitch(data.t, data.euler, releaseTime + AIM_WINDOW[0], releaseTime + AIM_WINDOW[1]);
   return pitch === undefined ? undefined : -pitch;
 }
 

@@ -3,7 +3,7 @@ import { SensorData } from '../recording/recording-file';
 import { buildReplay, cubePose, softEdge } from './shot-replay';
 
 describe('buildReplay', () => {
-  it('adds up the bow and arm movement from the raise to the let-down, 0 at the release', () => {
+  it('adds up the bow and arm movement from the raise to the let-down, 0 at the aim (0.3–0.4 s before the release)', () => {
     // 100 Hz for 10 s; the bow turns up at 2°/s and right at 1°/s, the cant is 3°
     const n = 1001;
     const t = new Float64Array(n);
@@ -33,13 +33,14 @@ describe('buildReplay', () => {
     expect(trace.t[0]).toBe(-4000);
     expect(trace.t[trace.t.length - 1]).toBe(2000);
     const at = (ms: number) => (ms + 4000) / 10;
-    expect(trace.bow.up[at(0)]).toBeCloseTo(0, 5);
-    expect(trace.bow.up[at(-4000)]).toBeCloseTo(-8, 1);
-    expect(trace.bow.right[at(2000)]).toBeCloseTo(2, 1);
+    expect(trace.bow.up[at(-350)]).toBeCloseTo(0, 5);
+    expect(trace.bow.up[at(0)]).toBeCloseTo(0.7, 1);
+    expect(trace.bow.up[at(-4000)]).toBeCloseTo(-7.3, 1);
+    expect(trace.bow.right[at(2000)]).toBeCloseTo(2.35, 1);
     expect(trace.bow.cant[at(-1000)]).toBeCloseTo(3, 5);
-    expect(trace.arms[0].up[at(1000)]).toBeCloseTo(4, 1);
+    expect(trace.arms[0].up[at(1000)]).toBeCloseTo(4 * 1.35, 1);
     expect(trace.arms[0].right[at(1000)]).toBeCloseTo(0, 5);
-    expect(trace.arms[0].roll[at(1000)]).toBeCloseTo(1, 1);
+    expect(trace.arms[0].roll[at(1000)]).toBeCloseTo(1.35, 1);
   });
 });
 

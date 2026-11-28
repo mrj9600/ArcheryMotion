@@ -38,10 +38,10 @@ describe('bowMotion (MantisX)', () => {
 });
 
 describe('releaseTurn', () => {
-  it('adds up the turn around the release', () => {
+  it('adds up the turn from the aim (0.35 s before) to 0.25 s after the release', () => {
     const data = constant(200, [0, 0, -20]); // turning left at 20 deg/s
     const turn = releaseTurn(data.t, bowMotion(data, 'mantisx-ble')!, 1000)!;
-    expect(turn.right).toBeCloseTo(-20 * 0.29, 1);
+    expect(turn.right).toBeCloseTo(-20 * 0.59, 1);
     expect(turn.up).toBeCloseTo(0, 5);
   });
 

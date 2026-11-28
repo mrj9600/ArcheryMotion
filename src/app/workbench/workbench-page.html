@@ -151,11 +151,11 @@
             <tr>
               <th>#</th><th>Tid</th><th>Mærker{{ header()?.session?.focus ? ' og fokus' : '' }}</th>
               @if (wb.releaseTurns().size) {
-                <th title="Hvor meget buen drejede fra lige før slippet til 0,25 s efter">Buen i slippet</th>
+                <th title="Hvor meget buen drejede fra sigtet (0,35 s før slippet) til 0,25 s efter">Buen i slippet</th>
               }
               @for (a of wb.arms(); track a.sensor) {
-                <th title="Fra 1 s til 0,1 s før slippet">{{ a.label }} sidste sekund</th>
-                <th title="Fra 0,05 s før til 0,25 s efter slippet">{{ a.label }} i slippet</th>
+                <th title="Fra 1 s til 0,35 s før slippet">{{ a.label }} i holdet</th>
+                <th title="Fra sigtet (0,35 s før) til 0,25 s efter slippet">{{ a.label }} i slippet</th>
                 <th title="Tid efter slippet, til armen er 10° under holdet">Ned efter</th>
               }
               <th>Fundet nu</th>
@@ -203,7 +203,8 @@
       }
       @if (wb.releaseTurns().size) {
         <p class="muted small">
-          Buen i slippet: hvor langt buen drejede fra 0,05 s før til 0,25 s efter slippet, op/ned og venstre/højre set fra skytten. Op er som ved et skud
+          Sigtet er 0,3–0,4 s før slippet, hvor buen peger, som du vil have den. Vinkler og nulpunkter tages derfra, fordi der kan ske meget lige
+          omkring slippet. Buen i slippet: hvor langt buen drejede fra sigtet til 0,25 s efter slippet, op/ned og venstre/højre set fra skytten. Op er som ved et skud
           opad: toppen går mod skytten. Ned: toppen går væk fra skytten. Venstre/højre er, hvor buen peger, og kan være både vrid i hånden og
           buearmen, der går.
         </p>
@@ -226,7 +227,7 @@
         <app-shot-replay [trace]="tr" [others]="otherReplays()" />
         <p class="muted small">
           Fra buen løftes fra opsætningen, til den tages ned. Buen set bagfra: prikken er, hvor buen peger (op er toppen mod dig, ned er toppen væk fra
-          dig), og stregen er buens cant. Armen: hvor meget den del af armen, sensoren sidder på, har flyttet sig. Alt er regnet fra slippet (0), så
+          dig), og stregen er buens cant. Armen: hvor meget den del af armen, sensoren sidder på, har flyttet sig. Alt er regnet fra sigtet (0), så
           sporet viser, hvor buen og armen kom fra og gik hen. Over flere sekunder kan sporet glide lidt (under 0,5° pr. sekund).
         </p>
       </section>

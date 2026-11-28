@@ -15,7 +15,7 @@ const PHASES: { key: string; from: number; to: number }[] = [
 
 interface View {
   title: string;
-  /** Degrees, 0 at the release. */
+  /** Degrees, 0 at the aim (0.3–0.4 s before the release). */
   up: Float32Array;
   right: Float32Array;
   cant?: Float32Array;
@@ -305,7 +305,7 @@ export class ShotReplay implements OnDestroy {
     const turn = p.split
       ? ` · i hånden: vrid ${p.twist >= 0 ? 'højre' : 'venstre'} ${f(p.twist)}, toppen ${p.tip >= 0 ? 'mod dig' : 'væk fra dig'} ${f(p.tip)}`
       : '';
-    return `${move}${turn} · cant ${p.cant >= 0 ? 'højre' : 'venstre'} ${f(p.cant)} (fra slippet)`;
+    return `${move}${turn} · cant ${p.cant >= 0 ? 'højre' : 'venstre'} ${f(p.cant)} (fra sigtet)`;
   });
 
   armLabel(k: number): string {
@@ -313,7 +313,7 @@ export class ShotReplay implements OnDestroy {
     if (!arm) return '';
     const p = armPose(arm, this.index());
     const f = (x: number) => Math.abs(x).toLocaleString('da-DK', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°';
-    return `${p.up >= 0 ? 'op' : 'ned'} ${f(p.up)}, ${p.right >= 0 ? 'højre' : 'venstre'} ${f(p.right)} · drejet om armen ${p.cant >= 0 ? 'højre' : 'venstre'} ${f(p.cant)} (fra slippet)`;
+    return `${p.up >= 0 ? 'op' : 'ned'} ${f(p.up)}, ${p.right >= 0 ? 'højre' : 'venstre'} ${f(p.right)} · drejet om armen ${p.cant >= 0 ? 'højre' : 'venstre'} ${f(p.cant)} (fra sigtet)`;
   }
 
   /** A position in view units, squeezed so far movements stay in the view. */
@@ -410,7 +410,7 @@ export class ShotReplay implements OnDestroy {
     const up = `${v.up[i] >= 0 ? 'op' : 'ned'} ${f(v.up[i])}`;
     const right = `${v.right[i] >= 0 ? 'højre' : 'venstre'} ${f(v.right[i])}`;
     const cant = v.cant ? ` · cant ${v.cant[i] >= 0 ? 'højre' : 'venstre'} ${f(v.cant[i])}` : '';
-    return `${up} · ${right}${cant} (fra slippet)`;
+    return `${up} · ${right}${cant} (fra sigtet)`;
   }
 
   seek(t: number): void {

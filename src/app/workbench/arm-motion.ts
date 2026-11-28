@@ -1,4 +1,5 @@
 import { SensorData } from '../recording/recording-file';
+import { AIM_AT } from './bow-motion';
 
 type V3 = [number, number, number];
 
@@ -184,13 +185,14 @@ export interface ArmTurn {
 export interface ArmShot {
   /** The last second of the hold (1 s to 0.1 s before the release). */
   hold: ArmTurn;
-  /** The release, 0.05 s before to 0.25 s after. */
+  /** The release, from the aim (0.35 s before) to 0.25 s after. */
   release: ArmTurn;
   /** Seconds after the release until the arm is 10° below the hold (taken down). */
   downAfter?: number;
 }
 
-export const ARM_WINDOWS = { hold: [-1000, -100], release: [-50, 250] } as const;
+/** The hold up to the aim, and the release from the aim (see AIM_WINDOW). */
+export const ARM_WINDOWS = { hold: [-1000, AIM_AT], release: [AIM_AT, 250] } as const;
 
 function turn(arm: SensorData, axes: ArmAxes, from: number, to: number): ArmTurn {
   // Turning about up by the right-hand rule is to the left
