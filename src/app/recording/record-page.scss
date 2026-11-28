@@ -251,3 +251,10 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.shot-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 0 12px;
+}

@@ -268,6 +268,14 @@ export class RecordPage implements OnDestroy {
     this.recorder.distance.set(Number.isFinite(n) ? n : undefined);
   }
 
+  /** The shot whose tags are being changed (id). */
+  readonly editing = signal<string | undefined>(undefined);
+
+  editDistance(shot: ShotRecord, value: string | number): void {
+    const n = parseFloat(String(value).replace(',', '.'));
+    void this.recorder.updateShot(shot, { distance: Number.isFinite(n) && n > 0 ? n : undefined });
+  }
+
   rate(shot: ShotRecord, rating: ShotRecord['selfRating']): void {
     void this.recorder.updateShot(shot, { selfRating: shot.selfRating === rating ? undefined : rating });
   }

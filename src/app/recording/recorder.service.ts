@@ -139,7 +139,9 @@ export class Recorder {
   }
 
   async updateShot(shot: ShotRecord, changes: Partial<ShotRecord>): Promise<void> {
-    const updated = { ...shot, ...changes };
+    // On top of the newest version: two quick changes must not undo each other
+    const current = this.shots().find((s) => s.id === shot.id) ?? shot;
+    const updated = { ...current, ...changes };
     this.shots.update((list) => list.map((s) => (s.id === shot.id ? updated : s)));
     await this.db.saveShot(updated);
   }
