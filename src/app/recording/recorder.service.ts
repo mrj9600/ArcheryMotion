@@ -7,6 +7,7 @@ import { SensorManager, SensorSlot } from '../sensors/sensor-manager.service';
 import { ChunkBuffer } from './chunk-buffer';
 import { alarm, beep, ScreenWakeLock, vibrate } from './cues';
 import { DataWatch } from './data-watch';
+import { targetFromElevation } from '../workbench/bow-motion';
 import { LiveMotion } from './live-motion';
 import { PauseDetector } from './pause-detector';
 import { RELEASE_G, ReleaseDetector } from './release-detector';
@@ -335,7 +336,7 @@ export class Recorder {
       number: session.shotCount,
       releaseTime,
       trigger,
-      target: this.target(),
+      ...measuredTarget(this.live.elevation(releaseTime), this.target()),
       distance: this.distance(),
       crawl: this.crawl() || undefined,
     };
@@ -357,4 +358,10 @@ export class Recorder {
       .then(() => this.db.addChunk(chunk))
       .catch((e) => this.error.set(`Kunne ikke gemme data: ${e}`));
   }
+}
+
+/** The measured angle (rounded to 0.1°) and up/level/down from it, or the archer's pick. */
+function measuredTarget(elevation: number | undefined, picked: TargetElevation): Pick<ShotRecord, 'target' | 'elevation'> {
+  if (elevation === undefined) return { target: picked };
+  return { target: targetFromElevation(elevation), elevation: Math.round(elevation * 10) / 10 };
 }

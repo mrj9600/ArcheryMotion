@@ -1,3 +1,4 @@
+import { elevationLabel } from './bow-motion';
 import { BuildInfo, versionLabel } from '../build-info.model';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
@@ -165,6 +166,12 @@ export class WorkbenchPage {
 
   targetLabel(value: string | undefined): string {
     return this.targets.find((t) => t.value === value)?.label ?? '';
+  }
+
+  /** The bow's measured angle at the release (e.g. "12° op"), or else the archer's up/level/down. */
+  shotTarget(shot: { id: string; target?: string }): string {
+    const e = this.wb.elevations().get(shot.id);
+    return e !== undefined ? elevationLabel(e) : this.targetLabel(shot.target);
   }
 
   /** E.g. "↓ 9,2° ← 4,1°" for how the bow turned in a shot's release. */

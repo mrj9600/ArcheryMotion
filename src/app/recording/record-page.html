@@ -213,11 +213,15 @@
       }
 
       <div class="tags">
-        <div class="segmented" role="group" aria-label="Målets højde">
-          @for (t of targets; track t.value) {
-            <button [class.on]="recorder.target() === t.value" (click)="recorder.target.set(t.value)">{{ t.label }}</button>
-          }
-        </div>
+        @if (measuresElevation()) {
+          <p class="muted small">Målets højde måles af MantisX ved hvert skud.</p>
+        } @else {
+          <div class="segmented" role="group" aria-label="Målets højde">
+            @for (t of targets; track t.value) {
+              <button [class.on]="recorder.target() === t.value" (click)="recorder.target.set(t.value)">{{ t.label }}</button>
+            }
+          </div>
+        }
         <div class="two">
           <label class="field">
             Afstand (m)
@@ -263,7 +267,7 @@
         <div class="shot" [class.discarded]="shot.discarded">
           <span class="num">{{ shot.number }}</span>
           <span class="muted grow">
-            {{ targetLabel(shot.target) }}@if (shot.distance) {, {{ shot.distance }} m}@if (shot.crawl) {, {{ shot.crawl }}}@if (shot.trigger === 'manual') {, manuelt}
+            {{ shotTarget(shot) }}@if (shot.distance) {, {{ shot.distance }} m}@if (shot.crawl) {, {{ shot.crawl }}}@if (shot.trigger === 'manual') {, manuelt}
           </span>
           <button class="icon" [class.on]="shot.selfRating === 'good'" (click)="rate(shot, 'good')" [attr.aria-label]="recorder.session()?.focus ? 'Fokus lykkedes' : 'Godt skud'">👍</button>
           <button class="icon" [class.on]="shot.selfRating === 'bad'" (click)="rate(shot, 'bad')" [attr.aria-label]="recorder.session()?.focus ? 'Fokus lykkedes ikke' : 'Dårligt skud'">👎</button>
@@ -272,11 +276,13 @@
         </div>
         @if (editing() === shot.id) {
           <div class="shot-edit">
-            <div class="segmented" role="group" aria-label="Målets højde for skud {{ shot.number }}">
-              @for (t of targets; track t.value) {
-                <button [class.on]="shot.target === t.value" (click)="recorder.updateShot(shot, { target: t.value })">{{ t.label }}</button>
-              }
-            </div>
+            @if (shot.elevation === undefined) {
+              <div class="segmented" role="group" aria-label="Målets højde for skud {{ shot.number }}">
+                @for (t of targets; track t.value) {
+                  <button [class.on]="shot.target === t.value" (click)="recorder.updateShot(shot, { target: t.value })">{{ t.label }}</button>
+                }
+              </div>
+            }
             <div class="two">
               <label class="field">
                 Afstand (m)

@@ -167,7 +167,7 @@
                 <td>{{ m.shot.number }}</td>
                 <td>{{ time(m.shot.releaseTime) }}</td>
                 <td>
-                  {{ targetLabel(m.shot.target) }}@if (m.shot.distance) {, {{ m.shot.distance }} m}@if (m.shot.crawl) {, {{ m.shot.crawl }}}
+                  {{ shotTarget(m.shot) }}@if (m.shot.distance) {, {{ m.shot.distance }} m}@if (m.shot.crawl) {, {{ m.shot.crawl }}}
                   {{ m.shot.selfRating === 'good' ? '👍' : m.shot.selfRating === 'bad' ? '👎' : '' }}{{ m.shot.trigger === 'manual' ? ' (manuelt)' : '' }}
                   {{ m.shot.discarded ? ' fejludløsning' : '' }}
                 </td>

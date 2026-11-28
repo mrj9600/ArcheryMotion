@@ -176,7 +176,10 @@ export interface ShotRecord {
   /** ms relative to Session.startedAt. */
   releaseTime: number;
   trigger: 'auto' | 'manual';
+  /** Up/level/down: set from `elevation` when it is measured, otherwise picked by the archer. */
   target?: TargetElevation;
+  /** Measured: where the bow pointed at the release, degrees above level (MantisX on the bow). */
+  elevation?: number;
   /** Metres. */
   distance?: number;
   /** Crawl or grip on the string (barebow), free text, e.g. "3 sting". */

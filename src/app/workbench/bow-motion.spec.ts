@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SensorData } from '../recording/recording-file';
-import { bowMotion, releaseTurn, shotSpan } from './bow-motion';
+import { bowMotion, elevationAt, elevationLabel, releaseTurn, shotSpan, targetFromElevation } from './bow-motion';
 
 /** n samples at 100 Hz with the same gyro and angles. */
 function constant(n: number, gyro: [number, number, number], roll = 0, pitch = 0): SensorData {
@@ -70,5 +70,23 @@ describe('shotSpan', () => {
     expect(span[1]).toBeGreaterThan(9900);
     expect(span[1]).toBeLessThan(10100);
     expect(shotSpan({ t, euler: e }, 'witmotion-ble', 8000)).toBeUndefined();
+  });
+});
+
+describe('elevationAt', () => {
+  it('reads where the bow pointed just before the release, + up', () => {
+    const n = 200;
+    const t = new Float64Array(n);
+    const euler = new Float32Array(3 * n);
+    for (let k = 0; k < n; k++) {
+      t[k] = k * 10;
+      euler[3 * k + 1] = k * 10 < 1500 ? -12 : 40; // MantisX pitch + = pointing down
+    }
+    const e = elevationAt({ t, euler }, 'mantisx-ble', 1500)!;
+    expect(e).toBeCloseTo(12);
+    expect(targetFromElevation(e)).toBe('up');
+    expect(targetFromElevation(-3)).toBe('level');
+    expect(elevationLabel(-13.6)).toBe('14° ned');
+    expect(elevationAt({ t, euler }, 'witmotion-ble', 1500)).toBeUndefined();
   });
 });

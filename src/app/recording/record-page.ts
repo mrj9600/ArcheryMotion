@@ -10,6 +10,7 @@ import { PlacementSketch } from '../sensors/placement-sketch';
 import { LiveCubes } from './live-cubes';
 import { PocketMode } from './pocket-mode';
 import { HoldDrillRunner } from '../training/hold-drill.service';
+import { elevationLabel } from '../workbench/bow-motion';
 import { Recorder } from './recorder.service';
 
 @Component({
@@ -283,6 +284,14 @@ export class RecordPage implements OnDestroy {
   targetLabel(value: string | undefined): string {
     return this.targets.find((t) => t.value === value)?.label ?? '';
   }
+
+  /** The measured angle (e.g. "12° op") or else the archer's up/level/down. */
+  shotTarget(shot: ShotRecord): string {
+    return shot.elevation !== undefined ? elevationLabel(shot.elevation) : this.targetLabel(shot.target);
+  }
+
+  /** A MantisX on the bow measures each target's angle, so the up/level/down buttons are not needed. */
+  readonly measuresElevation = computed(() => this.recorder.mainBow()?.sensor.kind === 'mantisx-ble');
 }
 
 const MODE_KEY = 'archery-motion.record-mode';

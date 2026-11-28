@@ -30,6 +30,7 @@ Hele filen er **gzip-komprimeret**. Udpakket ser den sådan ud:
 - Alle tider (`t`, `releaseTime`) er **ms efter `session.startedAt`** (epoch ms).
 - `t` er tidspunktet, hvor mobilen modtog målingen (`performance.now()`). For MantisX er målingerne i en pakke fordelt jævnt bagud fra modtagetidspunktet.
 - `shots[].discarded = true` betyder, at skytten har markeret det som en fejludløsning.
+- `shots[].elevation` (fra build 74) er målt med MantisX på buen: hvor buen pegede i slippet, i grader over vandret (+ op, − ned), medianen fra 300 til 50 ms før slippet. Når den findes, er `target` sat ud fra den: `up` fra 5° op, `down` fra 5° ned, ellers `level`. Uden MantisX vælger skytten `target` med knapperne.
 
 ## Holdeøvelse
 

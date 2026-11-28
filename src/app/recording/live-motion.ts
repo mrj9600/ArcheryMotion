@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { SensorSlot } from '../sensors/sensor-manager.service';
 import { MotionSample, SENSOR_PLACEMENTS, SENSOR_ROLES } from '../sensors/sensor.model';
 import { ArmAxes, findArmAxes, pairReleases } from '../workbench/arm-motion';
-import { bowMotion } from '../workbench/bow-motion';
+import { bowMotion, elevationAt } from '../workbench/bow-motion';
 import { buildReplay, ReplayTrace } from '../workbench/shot-replay';
 import { SensorData } from './recording-file';
 
@@ -161,6 +161,12 @@ export class LiveMotion {
     if (!ring) this.rings.set(slot, (ring = new SampleRing()));
     ring.push(time, sample);
     if (mainBow) this.bowSlot = slot;
+  }
+
+  /** Where the main bow sensor pointed at a release just found (degrees above level), if it can tell. */
+  elevation(releaseTime: number): number | undefined {
+    const ring = this.bowSlot && this.rings.get(this.bowSlot);
+    return ring ? elevationAt(ring.data(releaseTime - 500), this.bowSlot!.sensor.kind, releaseTime) : undefined;
   }
 
   /** After a release (session time), look for the arms' directions in this shot. */

@@ -106,6 +106,31 @@ function medianPitch(t: Float64Array, euler: Float32Array, from: number, to: num
   return v[v.length >> 1];
 }
 
+/** Within this many degrees of level a target counts as "Lige" (level). */
+export const LEVEL_DEG = 5;
+
+/**
+ * Where the bow pointed at the release, in degrees above level (+ up, − down): the median
+ * pitch from 300 to 50 ms before the release, when the bow is held still at the target.
+ * MantisX only. This measures the target's angle better than a button pressed in the field.
+ */
+export function elevationAt(data: SensorData, kind: string, releaseTime: number): number | undefined {
+  if (kind !== 'mantisx-ble' || !data.euler) return undefined;
+  const pitch = medianPitch(data.t, data.euler, releaseTime - 300, releaseTime - 50);
+  return pitch === undefined ? undefined : -pitch;
+}
+
+/** Up, level or down from a measured elevation. */
+export function targetFromElevation(elevation: number): 'up' | 'level' | 'down' {
+  return elevation >= LEVEL_DEG ? 'up' : elevation <= -LEVEL_DEG ? 'down' : 'level';
+}
+
+/** E.g. "12° op", "3° ned", "0°". */
+export function elevationLabel(elevation: number): string {
+  const d = Math.round(elevation);
+  return d === 0 ? '0°' : `${Math.abs(d)}° ${d > 0 ? 'op' : 'ned'}`;
+}
+
 /**
  * The whole shot: from when the bow starts to be raised from the set-up (pointing down) to
  * when it starts to be taken down after the release. MantisX only (pitch + = pointing

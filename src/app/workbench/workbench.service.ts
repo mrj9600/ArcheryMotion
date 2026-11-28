@@ -5,7 +5,7 @@ import { RELEASE_G } from '../recording/release-detector';
 import { SENSOR_PLACEMENTS, SENSOR_ROLES } from '../sensors/sensor.model';
 import { Channel, channelsOf, detectHolds, detectReleases } from './analysis';
 import { Marker, Span } from './signal-plot';
-import { bowMotion, releaseTurn, ReleaseTurn, shotSpan } from './bow-motion';
+import { bowMotion, elevationAt, releaseTurn, ReleaseTurn, shotSpan } from './bow-motion';
 import { ArmAxes, armShot, ArmShot, findArmAxes, hasMantisTimeBug, pairReleases } from './arm-motion';
 import { buildReplay, ReplayTrace } from './shot-replay';
 
@@ -150,6 +150,23 @@ export class Workbench {
         paired: timeBug,
       });
     });
+    return out;
+  });
+
+  /**
+   * Where the bow pointed at each shot's release (degrees above level): saved with the shot
+   * since build 74, otherwise measured from the bow's data (MantisX).
+   */
+  readonly elevations = computed(() => {
+    const out = new Map<string, number>();
+    const rec = this.recording();
+    const index = this.detectSensor();
+    const bow = rec?.sensors[index];
+    const kind = this.sensors()[index]?.kind ?? '';
+    for (const shot of this.shots()) {
+      const e = shot.elevation ?? (bow ? elevationAt(bow, kind, shot.releaseTime) : undefined);
+      if (e !== undefined) out.set(shot.id, e);
+    }
     return out;
   });
 
