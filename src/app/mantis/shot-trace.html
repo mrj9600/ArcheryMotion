@@ -17,8 +17,9 @@
     } @else {
       <button class="on" (click)="stop()">■ Stop</button>
     }
-    <button [class.on]="zoom() === 'all'" (click)="zoom.set('all')" [disabled]="playAt() !== undefined">Hele skuddet</button>
+    <button [class.on]="zoom() === 'release'" (click)="zoom.set('release')" [disabled]="playAt() !== undefined">Slip ±5°</button>
     <button [class.on]="zoom() === 'aim'" (click)="zoom.set('aim')" [disabled]="playAt() !== undefined">Sigte</button>
+    <button [class.on]="zoom() === 'all'" (click)="zoom.set('all')" [disabled]="playAt() !== undefined">Hele skuddet</button>
   </div>
 </div>
 

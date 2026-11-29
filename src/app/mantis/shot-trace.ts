@@ -45,7 +45,7 @@ export class ShotTraceView {
   readonly compare = input<ShotTrace>();
 
   protected readonly size = TRACE_SIZE;
-  protected readonly zoom = signal<TraceZoom>('all');
+  protected readonly zoom = signal<TraceZoom>('release');
   protected readonly zero = this.zeroStore.zero;
   protected readonly phaseLabel = PHASE_LABEL;
   /** The point the playback has come to; undefined when not playing. */

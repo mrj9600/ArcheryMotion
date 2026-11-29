@@ -137,7 +137,7 @@ Punkter laves af de gemte kurver.
 - **Farver og markører:** faserne har hver sin farve. Efterfølgen er tegnet efter slippet. Der er markører ved udtræk, sigte og slip.
 - **Sammenligning:** et tidligere skud kan vises svagt bag det nye.
 - **Afspilning:** skuddet kan afspilles langsomt. På archery-skærmen rykker afspilningen 1 punkt (1/100 s) frem hvert 35. ms, ca. 0,3 gange normal hastighed. Kun de seneste 25 punkter (0,25 s) tegnes, udsnittet følger det, og cant-stregerne sidder på punktet og drejer med dets cant. Et tidligere skud afspilles svagt med, med slippene samtidig. Afspilningen stopper ved enden. Nær slippet er alle samples gemt, så dér går den langsommere. (Den fælles sporvisning har 4 punkter pr. 70 ms og 100 punkter som standard, men archery-skærmen sætter de tal.)
-- **Skala:** visningen tegner i grader. Antal pixels pr. grad vælges, så hele sporets udstrækning passer ind (uden spor: 5° i alt).
+- **Udsnit:** visningen tegner i grader og viser en boks på ±5° om slippet, plus ±1° om punktet, hvor pilen forlod buen (ARROW_LEFT). Opsætningen, der kommer nedefra, ligger derfor næsten altid uden for billedet. Uden de punkter tilpasses visningen til sporet, dog kun med op til 25° af det. Mantis' markører er klikker, "pilen forlod buen" og slip.
 - **Gradnet:** bag sporet ligger altid koncentriske ringe om slippunktet. Grå ringe ved 0,2°, 0,5°, 1°, 1,5° … 4,5°, svagere og svagere udad, og røde ringe for hver 5° (5°–55°).
 - **Rigtig skive:** tegnes kun, når skivetype, størrelse og afstand er sat. Skivens størrelse i grader er atan(størrelse / afstand), og afstanden gemmes i cm (standard 20 m). Med et sigtepunkt flyttes skiven, så sigtepunktet ligger på slippunktet; forskydningen regnes også om med atan(forskydning / afstand). Et gråt trådkors går gennem skivens midte.
 - **Cant-streger:** to streger ved slippunktet, 75–100 dp over og under det, drejet med cant + nulpunkt.
@@ -196,7 +196,7 @@ Besluttet 29. november 2026: sporet bruger ArcheryMotions slip og rigtige grader
 **Visningen (trin 3)**
 - `ShotTraceView` (`src/app/mantis/shot-trace.ts`) tegner et skud som i afsnit 8: gradnet om slippunktet, sporet farvet efter fase (opsætning, træk, sigte, hold, efter slip), markører ved træk, hold og slip, og to cant-streger. Ringe og cant-streger sidder på slippet, som analysen placerede det (det sidste stille øjeblik).
 - Under sporet står Stability Score (samlet, op/ned og venstre/højre), fasetiderne, hvilken vej sigtet gik ind i slippet, og buens cant og højde ved slippet.
-- "Hele skuddet" passer hele sporet ind, som når Mantis åbner et skud. "Sigte" viser fra sigtet til slippet, og efterfølgen løber ud over kanten. Mantis har knibezoom i stedet.
+- "Slip ±5°" er standard, som Mantis viser et skud. Punktet, hvor pilen forlod buen, måles ikke her, så boksen er kun slip ±5°. "Sigte" viser fra sigtet til slippet, og "Hele skuddet" viser hele sporet med opsætningen. Mantis har knibezoom i stedet for de to sidste. Vores markører er træk, hold og slip, hvor Mantis har klikker, "pilen forlod buen" og slip.
 - Det forrige skud vises svagt bagved, med slippene oven i hinanden.
 - "Afspil" afspiller skuddet som i afsnit 8 (1 punkt pr. 35 ms, de seneste 0,25 s). Uret i hjørnet viser tiden fra slippet, regnet ud fra de rigtige samples.
 - Zero gemmes på enheden (én for alle skud) og lægges kun til de viste tal. Indtil live-visningen findes (trin 4), sættes Zero fra et skuds slip.

@@ -36,6 +36,12 @@ describe('trace drawing', () => {
     expect(d.frame.scale).toBeLessThan(13);
   });
 
+  it('shows ±5° around the release by default, as the app does', () => {
+    const d = traceDrawing(stored, 'release', 0);
+    expect(d.frame.scale).toBeCloseTo((TRACE_SIZE * 0.8) / 10);
+    expect([d.cx, d.cy].map(Math.round)).toEqual([TRACE_SIZE / 2, TRACE_SIZE / 2]);
+  });
+
   it('zooms in on the aim, and splits the trace into one line per phase', () => {
     const all = traceDrawing(stored, 'all', 0);
     const aim = traceDrawing(stored, 'aim', 0);

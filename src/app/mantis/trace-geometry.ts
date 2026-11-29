@@ -17,8 +17,15 @@ const GREY_RINGS = [0.2, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5];
 const TICK_FROM = 30;
 const TICK_TO = 42;
 
-/** 'all': the whole shot, as the app opens it. 'aim': from the aim on the target to the release (the rest runs off the edge). */
-export type TraceZoom = 'all' | 'aim';
+/**
+ * 'release': ±5° around the release, as the app shows a shot (its trace view frames the
+ * release ±5°, and the point where the arrow left ±1°, which is not measured here); the
+ * set-up mostly lies outside. 'aim': from the aim on the target to the release. 'all': the
+ * whole shot. The rest runs off the edge.
+ */
+export type TraceZoom = 'release' | 'aim' | 'all';
+/** Half the side of the app's frame around the release (degrees). */
+const RELEASE_BOX = 5;
 
 export interface TraceLine {
   phase: MantisPhase;
@@ -73,9 +80,13 @@ export const PLAY_TAIL = 25;
 export const PLAY_STEP = 1;
 export const PLAY_MS = 35;
 
-/** The frame that fits points `from`–`to` into the drawing (by default, all or from the aim on). */
+/** The frame for a zoom, or one that fits points `from`–`to` into the drawing. */
 export function traceFrame(points: MantisPoint[], shot: MantisStoredShot, zoom: TraceZoom, range?: [number, number]): TraceFrame {
   const a = shot.analysis;
+  if (!range && zoom === 'release') {
+    const r = points[releasePoint(shot)] ?? { x: 0, y: 0 };
+    return { bx: r.x, by: r.y, scale: (TRACE_SIZE * (1 - 2 * MARGIN)) / (2 * RELEASE_BOX) };
+  }
   const [from, to] = range ?? [zoom === 'aim' && a ? a.targetIndex || a.holdIndex : 0, zoom === 'aim' && a?.releaseIndex ? a.releaseIndex + 1 : points.length];
   const shown = points.slice(Math.max(0, from), to);
   const xs = shown.map((p) => p.x);
