@@ -1,26 +1,41 @@
 /**
  * The MantisX Archery app's shot model, re-implemented from its description in
- * docs/mantis-skudmodel.md (own code; nothing is copied from the app). Everything here runs
- * in the app's own units and sample steps, so the numbers match what that app shows:
- * gyro at 2000/32768 °/s per unit and a fixed 1/400 s per sample (see the doc for why these
- * are not true degrees).
+ * docs/mantis-skudmodel.md (own code; nothing is copied from the app). Two things differ
+ * from the app, as decided on 29 November 2026:
+ * - Real degrees. The samples are resampled to a true 400 Hz and the gyro is in true °/s,
+ *   where the app shows about 74 % of the rotation (its gyro scale and its fixed time step).
+ *   The app's limits are turned into real degrees, so phases and score behave as in the app.
+ * - The release is ArcheryMotion's (the caller says when: `MantisStream.release`), not the
+ *   app's own detection. Any bow sensor in the bow's frame can feed it (MantisX, WitMotion).
  *
  * No imports: this file is also run directly by Node (tools/mantis-check.mjs).
  */
 
-/** The app counts every sample as 1/400 s. */
+/** The model's sample rate: input is resampled to this. The app counts every sample as 1/400 s. */
 export const MANTIS_RATE = 400;
 export const MANTIS_DT = 1 / MANTIS_RATE;
-/** ArcheryMotion's MantisX gyro (0.07 °/s per unit) to the app's (2000/32768). */
+/** The app's gyro (2000/32768 °/s per unit) per true °/s (ArcheryMotion's 0.07 °/s per unit). */
 export const MANTIS_GYRO_FACTOR = 2000 / 32768 / 0.07;
+/** The rate a MantisX really sends at (measured, docs/mantisx-protocol.md); the app counts it as 400 Hz. */
+export const MANTIS_SENT_RATE = 340;
+/**
+ * The app's trace per real degree for a movement (≈ 0.74): its gyro scale times its fixed
+ * time step against the real one. Limits on a distance in the trace are divided by this.
+ */
+export const MANTIS_TRACE_SCALE = (MANTIS_GYRO_FACTOR * MANTIS_SENT_RATE) / MANTIS_RATE;
+/**
+ * The app's step from one point to the next per real degree (≈ 0.87). Its points also last
+ * longer (4 samples at 340 Hz), so per point only the gyro scale differs.
+ */
+export const MANTIS_STEP_SCALE = MANTIS_GYRO_FACTOR;
 
-/** One sample as the app sees it (section 1 of the doc). */
+/** One sample as the model takes it (section 1 of the doc), in real units. */
 export interface MantisSample {
   /** Size of the acceleration without gravity (g). */
   jm: number;
-  /** Gyro about the bow's side axis, + = the bow turns up (app units, °/s). */
+  /** Gyro about the bow's side axis, + = the bow turns up (°/s). */
   gx: number;
-  /** Gyro about the bow's vertical axis, + = the bow turns right (app units, °/s). */
+  /** Gyro about the bow's vertical axis, as the app takes it from the sensor (°/s). */
   gz: number;
   /** + = the bow points up (degrees). */
   absPitch: number;
@@ -29,16 +44,18 @@ export interface MantisSample {
 }
 
 /**
- * A MantisX sample from ArcheryMotion (`gyro` = [x, 0, z] at 0.07 °/s, `euler` = [roll,
- * pitch + = down, 0]). `gyroFactor` turns the gyro into app units; for recordings made
- * with another full scale it is 2000 / that scale.
+ * A bow sensor's sample from ArcheryMotion, in the bow's frame (sensors/bow-frame.ts:
+ * `gyro` = [x, 0, z] in °/s, `euler` = [roll, pitch + = down, 0]). `gyroFactor` corrects a
+ * recording made with a wrong gyro scale. A sensor without the acceleration size (a
+ * WitMotion) gets it from its acceleration vector.
  */
 export function fromArcheryMotion(
-  s: { accMagnitude?: number; gyro?: readonly number[]; euler?: readonly number[] },
-  gyroFactor = MANTIS_GYRO_FACTOR,
+  s: { accMagnitude?: number; acc?: readonly number[]; gyro?: readonly number[]; euler?: readonly number[] },
+  gyroFactor = 1,
 ): MantisSample | undefined {
-  if (s.accMagnitude === undefined || !s.gyro || !s.euler) return undefined;
-  return { jm: s.accMagnitude, gx: s.gyro[0] * gyroFactor, gz: s.gyro[2] * gyroFactor, absPitch: -s.euler[1], cant: -s.euler[0] };
+  if (!s.gyro || !s.euler) return undefined;
+  const jm = s.accMagnitude ?? (s.acc ? Math.abs(Math.hypot(s.acc[0], s.acc[1], s.acc[2]) - 1) : 0);
+  return { jm, gx: s.gyro[0] * gyroFactor, gz: s.gyro[2] * gyroFactor, absPitch: -s.euler[1], cant: -s.euler[0] };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -88,12 +105,12 @@ class StillMeter {
 }
 
 /**
- * Finds the gyro's bias once, the first time the sensor lies still (fine: ±0.4 °/s for 600
- * samples; rough: ±0.8 °/s for 850), and subtracts it from then on.
+ * Finds the gyro's bias once, the first time the sensor lies still (fine: ±0.4 app units
+ * for 600 samples; rough: ±0.8 for 850), and subtracts it from then on.
  */
 export class GyroCalibrator {
-  private readonly fine = new StillMeter(0.4, 600);
-  private readonly rough = new StillMeter(0.8, 850);
+  private readonly fine = new StillMeter(0.4 / MANTIS_GYRO_FACTOR, 600);
+  private readonly rough = new StillMeter(0.8 / MANTIS_GYRO_FACTOR, 850);
   /** Subtracted from gx, (gy,) gz; 0 until calibrated. */
   bias: [number, number, number] = [0, 0, 0];
   calibrated = false;
@@ -149,7 +166,7 @@ export function zeroFrom(live: { cant: number; pitch: number }, adjustPitch: boo
 }
 
 // ---------------------------------------------------------------------------------------
-// Sections 4–5: the stream, release detection and the shot as cut out
+// Sections 4–5: the stream and the shot as cut out
 
 /** A shot as cut out of the stream, at full rate (before it is stored). */
 export interface MantisRawShot {
@@ -167,32 +184,29 @@ export interface MantisRawShot {
   triggerPull: number;
   /** Count of the release among all samples since the stream started. */
   sample: number;
-  /** The caller's time of the release sample, when times were given to `push`. */
+  /** The caller's time (ms) of the release sample. */
   time?: number;
 }
 
-const SHOT_JM = 7;
-const START_JM = 1;
-/** Checked this many samples behind the newest. */
-const CHECK_LAG = 12;
-/** At least this many samples between two shots (2 s). */
-const MIN_SPACING = 800;
-/** The bow may not lean or point more than this (degrees) just before a release. */
-const POSE_LIMIT = 50;
 const BEFORE = 15 * MANTIS_RATE;
 const AFTER = 5;
 const FOLLOW = MANTIS_RATE;
 /** The stream keeps 18 s. */
 const KEEP = 18 * MANTIS_RATE;
+const GRID_MS = 1000 / MANTIS_RATE;
+/** A longer break between samples (lost data) is not filled in; the grid starts again. */
+const GAP_MS = 100;
 
-function mean(v: number[], from: number, to: number): number {
-  let s = 0;
-  let n = 0;
-  for (let k = Math.max(0, from); k < to && k < v.length; k++) {
-    s += v[k];
-    n++;
-  }
-  return s / n;
+/** A sample between a and b (f = 0–1). The cant jumps across ±180° instead of passing 0. */
+function between(a: MantisSample, b: MantisSample, f: number): MantisSample {
+  const mix = (x: number, y: number) => x + (y - x) * f;
+  return {
+    jm: mix(a.jm, b.jm),
+    gx: mix(a.gx, b.gx),
+    gz: mix(a.gz, b.gz),
+    absPitch: mix(a.absPitch, b.absPitch),
+    cant: Math.abs(b.cant - a.cant) > 180 ? b.cant : mix(a.cant, b.cant),
+  };
 }
 
 function halfDiagonal(pitch: number[], yaw: number[], from: number, to: number): number {
@@ -205,55 +219,17 @@ function halfDiagonal(pitch: number[], yaw: number[], from: number, to: number):
 }
 
 /**
- * Moves the release to where the trace's speed or direction suddenly changes (step 6 of
- * section 4). The app's loop end could not be read with certainty: without a change the
- * last place looked at is used.
- */
-export function refineRelease(pitch: number[], yaw: number[], i: number): number {
-  const angles = [0];
-  const speeds = [0, 0];
-  for (let j = i - 10; j < i + 4; j++) {
-    const a = j - 2;
-    if (a < 0 || j >= yaw.length) continue;
-    const b = j - 1;
-    const d1x = yaw[b] - yaw[a];
-    const d1y = pitch[b] - pitch[a];
-    const d2x = yaw[j] - yaw[b];
-    const d2y = pitch[j] - pitch[b];
-    const n2 = d2x * d2x + d2y * d2y;
-    const cos = Math.min(1, Math.max(-1, (d1x * d2x + d1y * d2y) / (Math.sqrt(d1x * d1x + d1y * d1y) * Math.sqrt(n2))));
-    speeds.push(Math.sqrt(n2) * 1000);
-    angles.push((Math.acos(cos) * 180) / Math.PI);
-  }
-  const diff = (v: number[]) => v.slice(1).map((x, k) => x - v[k]);
-  const turn = diff(angles);
-  const jerk = diff(diff(speeds));
-  // The full window gives 14 values; nearer the start of the stream there are too few
-  const first = 7;
-  const last = 13;
-  if (jerk.length <= last || turn.length <= last) return i;
-  let k = first;
-  for (; k < last; k++) {
-    const window = jerk.slice(k - 6, k);
-    const range = Math.max(...window) - Math.min(...window);
-    if (jerk[k] > jerk[k - 1] + 2 * range || (turn[k] > 20 && turn[k - 1] < 20)) break;
-  }
-  return i + (k - 11);
-}
-
-/**
- * The live stream: takes samples one at a time (in the bow's frame, app units), keeps the
- * calibration, the trace and the last 18 s, finds releases and hands out each shot 1 s
- * after its release, with the follow-through.
+ * The live stream: takes samples as they come (in the bow's frame, °/s, with the caller's
+ * time in ms), resamples them to 400 Hz, keeps the calibration, the trace and the last 18 s,
+ * and hands out each shot 1 s after the release it was told of, with the follow-through.
  */
 export class MantisStream {
   readonly calibrator = new GyroCalibrator();
   readonly live = new LiveAngles();
-  /** The trace now (app units). */
+  /** The trace now (degrees). */
   yawNow = 0;
   pitchNow = 0;
 
-  private readonly jm: number[] = [];
   private readonly yaw: number[] = [];
   private readonly pitch: number[] = [];
   private readonly absPitch: number[] = [];
@@ -261,42 +237,45 @@ export class MantisStream {
   private readonly times: number[] = [];
   /** Count of the first sample in the arrays among all samples. */
   private base = 0;
-  private sinceShot = 3 * MANTIS_RATE;
   private waiting?: MantisRawShot;
+  private last?: { time: number; sample: MantisSample };
+  /** Time of the next 400 Hz sample. */
+  private grid = 0;
 
-  /** Samples seen. */
+  /** Samples made (at 400 Hz). */
   get count(): number {
-    return this.base + this.jm.length;
+    return this.base + this.times.length;
+  }
+
+  /** Adds a sample; returns a shot whose follow-through is now complete. */
+  push(raw: MantisSample, time: number): MantisRawShot | undefined {
+    const last = this.last;
+    let done: MantisRawShot | undefined;
+    if (!last || time - last.time > GAP_MS) {
+      done = this.step(raw, time);
+      this.grid = time + GRID_MS;
+    } else if (time > last.time) {
+      for (; this.grid <= time; this.grid += GRID_MS) {
+        done = this.step(between(last.sample, raw, (this.grid - last.time) / (time - last.time)), this.grid) ?? done;
+      }
+    } else {
+      return undefined;
+    }
+    this.last = { time, sample: raw };
+    return done;
   }
 
   /**
-   * Adds a sample (with the caller's time, e.g. session ms, to know when a shot was);
-   * returns a shot whose follow-through is now complete.
+   * A release at `time` (ArcheryMotion found it): the shot is cut out there and handed out
+   * 1 s later. Returns the shot before it if that one was still waiting for its follow-through.
    */
-  push(raw: MantisSample, time = NaN): MantisRawShot | undefined {
-    const s = this.calibrator.apply(raw);
-    this.live.push(s.absPitch, s.cant);
-    if (this.jm.length) {
-      this.yawNow += s.gz * MANTIS_DT;
-      this.pitchNow += s.gx * MANTIS_DT;
-    }
-    this.jm.push(s.jm);
-    this.yaw.push(this.yawNow);
-    this.pitch.push(this.pitchNow);
-    this.absPitch.push(s.absPitch);
-    this.cant.push(s.cant);
-    this.times.push(time);
-
-    this.detect();
-    this.sinceShot++;
-    const done = this.follow(false);
-
-    if (this.jm.length > 2 * KEEP) {
-      const drop = this.jm.length - KEEP;
-      for (const v of [this.jm, this.yaw, this.pitch, this.absPitch, this.cant, this.times]) v.splice(0, drop);
-      this.base += drop;
-    }
-    return done;
+  release(time: number): MantisRawShot | undefined {
+    let at = this.times.length - 1;
+    while (at > 0 && this.times[at] > time + GRID_MS / 2) at--;
+    if (at < 0) return undefined;
+    const before = this.follow(true);
+    this.waiting = this.cut(at);
+    return before;
   }
 
   /** The shot still waiting for its follow-through, with what there is (when the recording stops). */
@@ -304,34 +283,32 @@ export class MantisStream {
     return this.follow(true);
   }
 
-  private detect(): void {
-    const n = this.jm.length;
-    const i = n - CHECK_LAG;
-    if (n < MANTIS_RATE / 4 || i < 1 || this.sinceShot <= MIN_SPACING) return;
-    const pitchMean = mean(this.absPitch, i - 40, i - 10);
-    const cantMean = mean(this.cant, i - 40, i - 10);
-    if (Math.abs(pitchMean) > POSE_LIMIT || Math.abs(cantMean) > POSE_LIMIT) return;
-    if (!(this.jm[i] < SHOT_JM && this.jm[i + 1] > SHOT_JM)) return;
-    let start = i;
-    for (let k = i - 20; k < i; k++) {
-      if (k >= 0 && this.jm[k] < START_JM && this.jm[k + 1] > START_JM) {
-        start = k;
-        break;
-      }
+  private step(raw: MantisSample, time: number): MantisRawShot | undefined {
+    const s = this.calibrator.apply(raw);
+    this.live.push(s.absPitch, s.cant);
+    if (this.times.length) {
+      this.yawNow += s.gz * MANTIS_DT;
+      this.pitchNow += s.gx * MANTIS_DT;
     }
-    const at = refineRelease(this.pitch, this.yaw, start);
-    const shot = this.cut(at);
-    if (shot) {
-      this.waiting = shot;
-      this.sinceShot = 0;
+    this.yaw.push(this.yawNow);
+    this.pitch.push(this.pitchNow);
+    this.absPitch.push(s.absPitch);
+    this.cant.push(s.cant);
+    this.times.push(time);
+
+    const done = this.follow(false);
+    if (this.times.length > 2 * KEEP) {
+      const drop = this.times.length - KEEP;
+      for (const v of [this.yaw, this.pitch, this.absPitch, this.cant, this.times]) v.splice(0, drop);
+      this.base += drop;
     }
+    return done;
   }
 
-  private cut(at: number): MantisRawShot | undefined {
+  private cut(at: number): MantisRawShot {
     const from = Math.max(0, at - BEFORE);
-    const to = Math.min(this.jm.length, at + AFTER);
+    const to = Math.min(this.times.length, at + AFTER);
     const shotIndex = at - from;
-    if (to - from - AFTER <= AFTER) return undefined;
     const pitch = this.pitch.slice(from, to);
     const yaw = this.yaw.slice(from, to);
     const holdIndex = Math.max(0, shotIndex - Math.round(0.75 * MANTIS_RATE));
@@ -347,18 +324,19 @@ export class MantisStream {
       triggerHold: halfDiagonal(pitch, yaw, holdIndex, pullIndex),
       triggerPull: halfDiagonal(pitch, yaw, pullIndex, shotIndex),
       sample: this.base + at,
-      ...(Number.isNaN(this.times[at]) ? {} : { time: this.times[at] }),
+      time: this.times[at],
     };
   }
 
-  /** Adds the follow-through (release + 5 samples to 1 s after) once 1 s has gone. */
+  /** Adds the follow-through (what came after the cut, up to 1 s after) once 1 s has gone. */
   private follow(force: boolean): MantisRawShot | undefined {
     const w = this.waiting;
     if (!w || (!force && this.count < w.sample + FOLLOW)) return undefined;
     this.waiting = undefined;
-    const from = w.sample + AFTER - this.base;
-    const to = Math.min(this.jm.length, w.sample + FOLLOW - this.base);
-    for (let k = Math.max(0, from); k < to; k++) {
+    // The cut may have ended before release + 5 when the release was the newest sample
+    const from = Math.max(0, w.sample - w.shotIndex + w.pitch.length - this.base);
+    const to = Math.min(this.times.length, w.sample + FOLLOW - this.base);
+    for (let k = from; k < to; k++) {
       w.pitch.push(this.pitch[k]);
       w.yaw.push(this.yaw[k]);
       w.absPitch.push(this.absPitch[k]);
@@ -422,7 +400,7 @@ export function downsampleShot(raw: MantisRawShot): MantisStoredShot {
 export type MantisPhase = 'SETUP' | 'DRAW' | 'TARGET' | 'HOLD' | 'RELEASE';
 
 export interface MantisPoint {
-  /** Degrees from the release point (app units): + right, + up. */
+  /** Degrees from the release point: + right, + up. */
   x: number;
   y: number;
   absPitch: number;
@@ -465,10 +443,17 @@ export interface MantisAnalysis {
   trimmed: number;
 }
 
-const HOLD_DEG = 2;
-const TARGET_DEG = 5;
-const DRAW_BELOW = 30;
+// The app's limits on the trace (2°, 5°, 30° in its units) as real degrees
+const HOLD_DEG = 2 / MANTIS_TRACE_SCALE;
+const TARGET_DEG = 5 / MANTIS_TRACE_SCALE;
+const DRAW_BELOW = 30 / MANTIS_TRACE_SCALE;
+/** The bow's own angle, which the app has in real degrees. */
 const SETUP_DOWN = -25;
+// The app's limits on steps between points (stillness, score, direction) as real degrees
+const STILL_AREA = 0.025 / MANTIS_STEP_SCALE ** 2;
+const SCORE_STEP = 0.1 / MANTIS_STEP_SCALE;
+const SCORE_FACTOR = 1200 * MANTIS_STEP_SCALE;
+const SIDEWAYS = 0.2 / MANTIS_STEP_SCALE;
 const AFTER_POINTS = 100;
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -518,8 +503,8 @@ export function shotPoints(shot: MantisStoredShot): MantisPoint[] {
 
 /**
  * Moves the release mark to the last still moment before it: going back at most 49 points,
- * the first place where 5 points in a row lie within 0.025 square degrees. (The app's own
- * loop is hard to read after unpacking; this is how it is understood.)
+ * the first place where 5 points in a row lie within 0.025 square degrees (app units). (The
+ * app's own loop is hard to read after unpacking; this is how it is understood.)
  */
 function moveToStill(points: MantisPoint[]): void {
   const r = points.findIndex((p) => p.release);
@@ -528,7 +513,7 @@ function moveToStill(points: MantisPoint[]): void {
     const w = points.slice(k - 4, k + 1);
     const xs = w.map((p) => p.x);
     const ys = w.map((p) => p.y);
-    if ((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) < 0.025) {
+    if ((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) < STILL_AREA) {
       const still = k - 4;
       for (let j = still; j < points.length; j++) {
         points[j].release = j === still;
@@ -604,7 +589,7 @@ function indices(points: MantisPoint[]): { draw: number; target: number; hold: n
 export function stabilityScore(points: MantisPoint[], hold: number, release: number, axis: 'pitch' | 'yaw'): number {
   if (release <= 0 || hold <= 0) return 0;
   const from = release - hold > 300 ? release - 300 : hold;
-  let limit = 0.1;
+  let limit = SCORE_STEP;
   let steps: { v: number; k: number }[] = [];
   for (let attempt = 0; attempt <= 10 && !steps.length; attempt++, limit *= 2) {
     for (let k = from; k < release; k++) {
@@ -623,7 +608,7 @@ export function stabilityScore(points: MantisPoint[], hold: number, release: num
     sum += steps[j].v * ((steps[j].k - from) / (release - from));
     n++;
   }
-  const score = 100 - 1200 * (sum / n);
+  const score = 100 - SCORE_FACTOR * (sum / n);
   return score < 10 ? (score + 50) / 6 : score;
 }
 
@@ -646,12 +631,12 @@ export function problemDirection(points: MantisPoint[], release: number): Mantis
   const dy = Math.abs(end.y - start.y);
   let direction: MantisProblem['direction'];
   if (degrees >= 90 && degrees <= 270) {
-    if (dy <= 0.2) direction = 'Left';
-    else if (degrees > 180) direction = dx <= 0.2 ? 'Bottom' : 'Bottom Left';
-    else direction = dx <= 0.2 ? 'Top' : 'Top Left';
-  } else if (dy <= 0.2) direction = 'Right';
-  else if (degrees > 90) direction = dx > 0.2 ? 'Bottom Right' : 'Bottom';
-  else direction = dx > 0.2 ? 'Top Right' : 'Top';
+    if (dy <= SIDEWAYS) direction = 'Left';
+    else if (degrees > 180) direction = dx <= SIDEWAYS ? 'Bottom' : 'Bottom Left';
+    else direction = dx <= SIDEWAYS ? 'Top' : 'Top Left';
+  } else if (dy <= SIDEWAYS) direction = 'Right';
+  else if (degrees > 90) direction = dx > SIDEWAYS ? 'Bottom Right' : 'Bottom';
+  else direction = dx > SIDEWAYS ? 'Top Right' : 'Top';
   return { degrees, distance: dist(start, end), direction };
 }
 

@@ -1,12 +1,15 @@
-// Runs the Mantis shot model (src/app/mantis/mantis-core.ts) on ArcheryMotion recordings
-// and compares its shots with the ones ArcheryMotion found.
-// Usage: node tools/mantis-check.mjs <file or folder> [...]
+// Runs the Mantis shot model (src/app/mantis/mantis-core.ts) on ArcheryMotion recordings as
+// the recorder does: the bow sensor's samples in real degrees, cut at ArcheryMotion's shots.
+// Prints the calibration and each shot's phases, score and direction.
+// Usage: node --no-warnings tools/mantis-check.mjs [--wit] <file or folder> [...]
+// --wit: use the WitMotion on the bow when there is also a MantisX (the recorder takes the MantisX).
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { analyzeShot, downsampleShot, MantisStream } from '../src/app/mantis/mantis-core.ts';
+import { analyzeShot, downsampleShot, fromArcheryMotion, MantisStream } from '../src/app/mantis/mantis-core.ts';
 
 const MAGIC = 'AMREC1\n';
+const MANTIS_FULL_SCALE = 2293.76;
 
 function read(path) {
   const bytes = gunzipSync(readFileSync(path));
@@ -23,7 +26,24 @@ function read(path) {
   return { header, sensors };
 }
 
-const files = process.argv.slice(2).flatMap((p) =>
+/** Sample k in the bow's frame, as sensors/bow-frame.ts turns it (kept in step with it). */
+function bowSample(d, k, kind, gyroFactor) {
+  const v3 = (a) => (a ? [a[3 * k], a[3 * k + 1], a[3 * k + 2]] : undefined);
+  let gyro = v3(d.gyro);
+  let euler = v3(d.euler);
+  if (kind === 'witmotion-ble') {
+    if (euler) {
+      const c = euler[0] - 90;
+      euler = [c <= -180 ? c + 360 : c, euler[1], euler[2]];
+    }
+    if (gyro) gyro = [gyro[2], 0, -gyro[1]];
+  }
+  return fromArcheryMotion({ accMagnitude: d.accMagnitude?.[k], acc: v3(d.acc), gyro, euler }, gyroFactor);
+}
+
+const args = process.argv.slice(2);
+const preferWit = args.includes('--wit');
+const files = args.filter((a) => a !== '--wit').flatMap((p) =>
   statSync(p).isDirectory()
     ? readdirSync(p)
         .filter((f) => f.includes('.amrec'))
@@ -36,48 +56,51 @@ const f1 = (x) => (x === undefined ? '–' : x.toFixed(1));
 
 for (const file of files) {
   const { header, sensors } = read(file);
-  const info = header.session.sensors.find((s) => s.kind === 'mantisx-ble');
   console.log(`\n== ${file.split(/[\\/]/).pop()}`);
-  if (!info) {
-    console.log('   ingen MantisX');
+  // The recorder's main bow sensor: a MantisX first
+  const bows = header.session.sensors.filter((s) => s.role === 'bow' && (s.kind === 'mantisx-ble' || s.kind === 'witmotion-ble'));
+  const info = bows.find((s) => s.kind === (preferWit ? 'witmotion-ble' : 'mantisx-ble')) ?? bows[0];
+  const d = info && sensors[info.index];
+  if (!d?.t?.length) {
+    console.log('   ingen buesensor med data');
     continue;
   }
-  const d = sensors[info.index];
-  // Back to the app's units: the file's gyro was made with this full scale
-  const factor = 2000 / (info.gyroFullScale ?? 1000);
+  // Old MantisX recordings were saved with too small a gyro scale
+  const gyroFactor = info.kind === 'mantisx-ble' ? MANTIS_FULL_SCALE / (info.gyroFullScale ?? 1000) : 1;
   const stream = new MantisStream();
+  const shots = [...header.shots].sort((a, b) => a.releaseTime - b.releaseTime);
   const found = [];
+  let next = 0;
   let calibratedAt;
   const n = d.t.length;
   for (let k = 0; k < n; k++) {
-    const s = { jm: d.accMagnitude[k], gx: d.gyro[3 * k] * factor, gz: d.gyro[3 * k + 2] * factor, absPitch: -d.euler[3 * k + 1], cant: -d.euler[3 * k] };
-    const shot = stream.push(s);
+    const s = bowSample(d, k, info.kind, gyroFactor);
+    if (!s) continue;
+    const done = stream.push(s, d.t[k]);
+    if (done) found.push(done);
+    while (next < shots.length && shots[next].releaseTime <= d.t[k]) {
+      const before = stream.release(shots[next++].releaseTime);
+      if (before) found.push(before);
+    }
     if (calibratedAt === undefined && stream.calibrator.calibrated) calibratedAt = d.t[k];
-    if (shot) found.push(shot);
   }
   const last = stream.flush();
   if (last) found.push(last);
-  const amShots = header.shots.filter((s) => !s.discarded);
   const bias = stream.calibrator.bias;
+  const secs = (d.t[n - 1] - d.t[0]) / 1000;
   console.log(
-    `   ${n} samples, ${((d.t[n - 1] - d.t[0]) / 1000).toFixed(0)} s, ${(n / ((d.t[n - 1] - d.t[0]) / 1000)).toFixed(0)} Hz.` +
+    `   ${info.kind}, ${n} samples, ${secs.toFixed(0)} s, ${(n / secs).toFixed(0)} Hz.` +
       ` Kalibreret: ${calibratedAt === undefined ? 'aldrig' : `${(calibratedAt / 1000).toFixed(1)} s`}, bias gx ${bias[0].toFixed(2)} gz ${bias[2].toFixed(2)} °/s`,
   );
-  console.log(`   ArcheryMotion: ${amShots.length} skud, Mantis-model: ${found.length} skud`);
-  const tOf = (sample) => d.t[Math.min(n - 1, sample)];
-  const matched = new Set();
+  console.log(`   ${shots.length} skud, ${found.length} skudspor`);
   for (const raw of found) {
-    const t = tOf(raw.sample);
-    const am = amShots.find((s) => Math.abs(s.releaseTime - t) < 400);
-    if (am) matched.add(am.number);
+    const shot = shots.find((s) => Math.abs(s.releaseTime - raw.time) < 50);
     const a = analyzeShot(downsampleShot(raw)).analysis;
     console.log(
-      `   ${(t / 1000).toFixed(1).padStart(7)} s  ${am ? `skud ${String(am.number).padStart(2)} (${(t - am.releaseTime).toFixed(0).padStart(4)} ms)` : 'intet AM-skud      '}` +
+      `   skud ${String(shot?.number ?? '?').padStart(2)}${shot?.discarded ? ' (kasseret)' : ''}` +
         `  score ${f1(a.score)} (op/ned ${f1(a.pitchScore)}, h/v ${f1(a.yawScore)})` +
         `  faser s/d/t/h ${(a.setupTime / 100).toFixed(1)}/${(a.drawTime / 100).toFixed(1)}/${(a.targetTime / 100).toFixed(1)}/${(a.holdTime / 100).toFixed(1)} s` +
         `  ${a.problem ? `${a.problem.direction} ${a.problem.distance.toFixed(2)}°` : ''}`,
     );
   }
-  const missed = amShots.filter((s) => !matched.has(s.number)).map((s) => s.number);
-  if (missed.length) console.log(`   Ikke fundet af Mantis-modellen: skud ${missed.join(', ')}`);
 }

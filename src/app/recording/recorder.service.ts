@@ -1,11 +1,10 @@
-import { toBowSample } from '../sensors/bow-frame';
+import { hasBowFrame, toBowSample } from '../sensors/bow-frame';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { BUILD_INFO } from '../build-info';
 import { Db, newId } from '../data/db';
 import { RecordingDropout, SampleChunk, Session, ShotRecord, ShotTrace, TargetElevation } from '../data/models';
 import { analyzeShot, downsampleShot, fromArcheryMotion, MantisRawShot, MantisStream } from '../mantis/mantis-core';
-import { MANTIS_GYRO_FULL_SCALE } from '../sensors/mantisx/mantisx-protocol';
 import { MotionSample } from '../sensors/sensor.model';
 import { SensorManager, SensorSlot } from '../sensors/sensor-manager.service';
 import { ChunkBuffer } from './chunk-buffer';
@@ -25,16 +24,16 @@ interface Track {
 
 /** Data kept from just before a resume, so the start of the movement is not lost (ms). */
 const PRE_RESUME_MS = 2000;
-/** A Mantis-model shot belongs to ArcheryMotion's shot when the releases are this close (ms). */
-const SAME_SHOT_MS = 400;
+/** A shot trace belongs to the shot whose release is this close (ms); it is cut at that release. */
+const SAME_SHOT_MS = 50;
 const SAVE_RAW_KEY = 'archerymotion.saveRaw';
 
 /**
  * Records a session: every sample from every connected sensor is written to IndexedDB
  * in chunks (unless "Gem rå målinger" is off), and releases detected on the bow sensor
  * become shots. Each shot gets the current tags (target elevation, distance, crawl), which
- * can be corrected afterwards. A MantisX on the bow also runs the MantisX app's shot model
- * (docs/mantis-skudmodel.md), and each shot it finds is kept as a shot trace.
+ * can be corrected afterwards. The bow sensor also runs the MantisX app's shot model
+ * (docs/mantis-skudmodel.md, in real degrees), and each shot is kept as a shot trace too.
  */
 @Injectable({ providedIn: 'root' })
 export class Recorder {
@@ -71,8 +70,8 @@ export class Recorder {
   private t0 = 0;
   /** Whether this session saves the raw samples (fixed when it starts). */
   private rawOn = true;
-  /** The Mantis model on the main bow MantisX. */
-  private mantis?: { slot: SensorSlot; index: number; stream: MantisStream; gyroFactor: number };
+  /** The Mantis model on the main bow sensor. */
+  private mantis?: { slot: SensorSlot; index: number; stream: MantisStream };
   private tracks = new Map<SensorSlot, Track>();
   private detector = new ReleaseDetector();
   /** The bow sensor the release detector follows (it needs to know the sensor's kind). */
@@ -359,7 +358,7 @@ export class Recorder {
     }
     // The live view shows the movement also during a pause, and the Mantis model keeps its trace
     this.live.add(slot, t, bowSample, mainBow);
-    if (mainBow && slot.sensor.kind === 'mantisx-ble') this.feedMantis(slot, track.index, t, bowSample);
+    if (mainBow && hasBowFrame(slot.sensor.kind)) this.feedMantis(slot, track.index, t, bowSample);
     if (this.paused()) {
       if (mainBow) this.shotOpen.set(false);
       track.recent.push({ t, sample });
@@ -399,6 +398,8 @@ export class Recorder {
     };
     this.shots.update((list) => [shot, ...list]);
     this.live.shot(releaseTime);
+    const before = this.mantis?.stream.release(releaseTime);
+    if (before) void this.addTrace(before);
     if (this.sound()) beep();
     vibrate();
     try {
@@ -411,10 +412,9 @@ export class Recorder {
 
   private feedMantis(slot: SensorSlot, index: number, t: number, sample: MotionSample): void {
     if (this.mantis?.slot !== slot) {
-      // The model's units: the gyro as the MantisX app scales it (see mantis-core.ts)
-      this.mantis = { slot, index, stream: new MantisStream(), gyroFactor: 2000 / (slot.sensor.gyroFullScale ?? MANTIS_GYRO_FULL_SCALE) };
+      this.mantis = { slot, index, stream: new MantisStream() };
     }
-    const s = fromArcheryMotion(sample, this.mantis.gyroFactor);
+    const s = fromArcheryMotion(sample);
     const raw = s && this.mantis.stream.push(s, t);
     if (raw) void this.addTrace(raw);
   }

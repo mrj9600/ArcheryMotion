@@ -141,7 +141,9 @@ Punkter laves af de gemte kurver.
 
 ## Afprøvet på optagelserne (29. november 2026)
 
-Kernen ligger i `src/app/mantis/mantis-core.ts` og køres på .amrec-filer med `node tools/mantis-check.mjs <fil eller mappe>`. Den blev kørt på alle MantisX-optagelser fra 23.–29. november (ArcheryMotion fandt 178 skud; tre kopier af samme optagelse fra 24. november er talt én gang):
+Første afprøvning, med Mantis' egen slip-detektion og Mantis' enheder. Kernen bruger nu ArcheryMotions slip og rigtige grader (se "I ArcheryMotion"); tallene herunder er fra før den ændring.
+
+Kernen blev kørt på alle MantisX-optagelser fra 23.–29. november (ArcheryMotion fandt 178 skud; tre kopier af samme optagelse fra 24. november er talt én gang):
 
 - **Skud:** Modellen fandt alle ArcheryMotions skud på nær 4, og den fandt ingen ekstra skud. Slippet lå mellem 38 ms før og 7 ms efter ArcheryMotions. De 4, den ikke fandt, følger Mantis' regler:
   - 2 skud med 67° og 74° cant (afvises over 50°);
@@ -162,9 +164,39 @@ Kernen ligger i `src/app/mantis/mantis-core.ts` og køres på .amrec-filer med `
 
 ## I ArcheryMotion
 
-- Modellen kører i optageren (`recorder.service.ts`) på den MantisX, der er hovedsensor på buen, ved siden af ArcheryMotions egen slip-detektion. Den får de samme samples (`fromArcheryMotion`, gyroen skaleret med `2000 / gyroFullScale`) og kører også under pauser, ligesom Mantis-appen ikke holder pause.
-- Kalibreringen starter forfra ved hver optagelse. Buen skal ligge stille i ca. 2 s, før sporene er rigtige; `calibrated` på sporet siger, om det nåede at ske.
-- Hvert skud, modellen finder, gemmes 1 s efter slippet som et skudspor (`ShotTrace`) i tabellen `traces`: nedsamplet og analyseret som i afsnit 5–6. Det sidste skud gemmes, når optagelsen stoppes, også hvis der ikke er gået 1 s.
-- Et spor kobles til ArcheryMotions skud, hvis slippene ligger under 400 ms fra hinanden. På optagelserne lå Mantis' slip fra 38 ms før til 7 ms efter ArcheryMotions.
+Besluttet 29. november 2026: sporet bruger ArcheryMotions slip og rigtige grader, og det virker også med en WitMotion på buen. Resten følger Mantis' model.
+
+**Rigtige grader**
+- Mantis viser ca. 74 % af buens drejning. Det skyldes to forenklinger i appen, ikke en bevidst skalering:
+  - gyroskalaen 2000/32768 i stedet for chippens 0,07 °/s pr. enhed (87 %);
+  - en fast tid på 1/400 s pr. sample, selv om MantisX sender ca. 340 Hz (85 %).
+- Kernen sampler derfor om til ægte 400 Hz (lineært mellem målingerne) og bruger gyroen i rigtige °/s. Et hul på over 100 ms (tabte data) fyldes ikke ud; sporet fortsætter bare derfra. Fasetiderne bliver dermed rigtige: et punkt er 10 ms.
+- Mantis' grænser er regnet om, så faser og score opfører sig som i appen:
+  - Afstande i sporet (hold 2°, mål 5°, træk 30° under) divideres med 0,74. Hold-grænsen er altså 2,7 rigtige grader.
+  - Skridt fra punkt til punkt (stilhed ved slippet, Stability Score, problemretningens 0,2°) regnes kun om med gyroskalaen 0,87. Mantis' punkter varer også længere (4 samples ved 340 Hz), så den tidsfejl går ud pr. punkt.
+  - Kalibreringens bånd (±0,4 og ±0,8) divideres med 0,87.
+  - Buens egen vinkel (afskæringen ved 25° ned) er allerede rigtige grader hos Mantis.
+- Omregningen bygger på de målte 340 Hz og er derfor ikke helt præcis. Konstanterne er `MANTIS_TRACE_SCALE` og `MANTIS_STEP_SCALE` i kernen.
+
+**ArcheryMotions slip**
+- Optageren siger til kernen, når ArcheryMotion har fundet et slip (også et manuelt skud), og skuddet klippes ud ved den sample. Mantis' egen detektion (afsnit 4) bruges ikke.
+- Kommer næste slip, før der er gået 1 s, gemmes det forrige skud med den efterfølgen, der nåede at komme.
+
+**I optageren**
+- Modellen kører i `recorder.service.ts` på hovedsensoren på buen (MantisX eller WitMotion), i buens koordinater (`toBowSample`). En WitMotion sender ikke accelerationens størrelse uden tyngdekraft, så den regnes ud fra vektoren. Den bruges ikke af modellen nu, hvor slippet kommer fra ArcheryMotion.
+- Modellen kører også under pauser, ligesom Mantis-appen ikke holder pause.
+- Kalibreringen starter forfra ved hver optagelse. Buen skal ligge stille i ca. 1,5 s, før sporene er rigtige; `calibrated` på sporet siger, om det nåede at ske.
+- Hvert skud gemmes 1 s efter slippet som et skudspor (`ShotTrace`) i tabellen `traces`: nedsamplet og analyseret som i afsnit 5–6, og koblet til skuddet med `shotId`. Det sidste skud gemmes, når optagelsen stoppes, også hvis der ikke er gået 1 s.
 - Rå målinger gemmes som før, men det kan slås fra på optagesiden ("Gem rå målinger til analysebænken", husket på enheden). Slået fra gemmes kun skud og skudspor, som i Mantis-appen, og `session.rawSaved` er false.
 - Skudsporene kommer med i eksport og import (`traces` i headeren, se [optagelsesformat.md](optagelsesformat.md)).
+
+**Afprøvet 29. november 2026** med `node --no-warnings tools/mantis-check.mjs <fil eller mappe>`, som kører optagelserne igennem som optageren: alle skud på optagelserne fra 23.–29. november fik et skudspor (181 skud, kasserede medregnet, når tre kopier af samme optagelse fra 24. november tælles én gang). Stability Score lå på 47–90 (median 79), og hold-fasen varede typisk 3,5 s. 
+**WitMotion, afprøvet samme dag** på de to optagelser fra 29. november med både MantisX og WitMotion på buen (12:19 og 12:42). Værktøjet tager WitMotion'en med `--wit`.
+- **12:42** (Wit'en sad lodret): Wit'ens data kom 1,3–1,7 s senere end MantisX'ens, og forsinkelsen varierede. Skuddene er fundet på MantisX'en, så sporene skal klippes ved Wit'ens eget ryk for at kunne sammenlignes. Gjort sådan:
+  - Stability Score lå inden for ca. 3 point af MantisX'ens på næsten alle skud.
+  - Op/ned fulgte MantisX'ens spor på de fleste skud (korrelation 0,7–0,96 over de sidste 3 s).
+  - Venstre/højre passede, når buen bevægede sig mere end ca. 0,3°. Ved de mindste bevægelser i holdet passede det ikke.
+  - Hold-fasen blev kortere end med MantisX (typisk 1–2 s), og problemretningen var ofte en anden.
+  - Mulig årsag: Wit'ens gyro viser 0, når den ligger stille, så kalibreringen finder ingen bias (0,00 °/s), og en lille drift under skuddet bliver ikke trukket fra. Ikke afklaret.
+- **12:19:** venstre/højre lå på Wit'ens akse 0 og ikke på −akse 1 som i `bow-frame.ts`. Det ligner, at Wit'en sad vandret i den optagelse, så den kan ikke bruges til at afprøve sporet. Op/ned passede (korrelation ca. 0,85).
+- **Forsinkelsen** betyder ikke noget for sporet, når Wit'en er alene på buen, for så findes slippet i dens egne data. Men den betyder noget for live-visningen (trin 4) og for alt, der bruger begge sensorer samtidig.

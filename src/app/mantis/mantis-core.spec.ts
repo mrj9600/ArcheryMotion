@@ -6,7 +6,8 @@ import {
   fromArcheryMotion,
   GyroCalibrator,
   LiveAngles,
-  MANTIS_GYRO_FACTOR,
+  MANTIS_STEP_SCALE,
+  MANTIS_TRACE_SCALE,
   MantisPoint,
   MantisRawShot,
   MantisSample,
@@ -19,19 +20,22 @@ import {
 const still = (over: Partial<MantisSample> = {}): MantisSample => ({ jm: 0.05, gx: 0, gz: 0, absPitch: 0, cant: 0, ...over });
 
 describe('Mantis model: input', () => {
-  it('turns an ArcheryMotion MantisX sample into the app units and signs', () => {
+  it('takes an ArcheryMotion bow sample in real °/s, with the app\'s signs', () => {
     const s = fromArcheryMotion({ accMagnitude: 0.2, gyro: [10, 0, -5], euler: [3, 12, 0] })!;
     expect(s.jm).toBe(0.2);
-    expect(s.gx).toBeCloseTo(10 * MANTIS_GYRO_FACTOR);
-    expect(s.gz).toBeCloseTo(-5 * MANTIS_GYRO_FACTOR);
+    expect(s.gx).toBe(10);
+    expect(s.gz).toBe(-5);
     // Pointing 12° down is −12 in the app, and its cant has the roll's sign turned
     expect(s.absPitch).toBe(-12);
     expect(s.cant).toBe(-3);
-    expect(MANTIS_GYRO_FACTOR).toBeCloseTo(0.8719, 3);
+    // The app shows about 74 % of a movement, and 87 % of a step between points
+    expect(MANTIS_TRACE_SCALE).toBeCloseTo(0.741, 2);
+    expect(MANTIS_STEP_SCALE).toBeCloseTo(0.8719, 3);
   });
 
-  it('needs the acceleration size, gyro and angles', () => {
-    expect(fromArcheryMotion({ gyro: [0, 0, 0], euler: [0, 0, 0] })).toBeUndefined();
+  it('takes the acceleration size from the vector for a WitMotion, and needs gyro and angles', () => {
+    expect(fromArcheryMotion({ acc: [0, 0, 1.5], gyro: [0, 0, 0], euler: [0, 0, 0] })!.jm).toBeCloseTo(0.5);
+    expect(fromArcheryMotion({ accMagnitude: 0.1, euler: [0, 0, 0] })).toBeUndefined();
   });
 });
 
@@ -92,42 +96,54 @@ function jolt(at: number, k: number): number {
 }
 
 describe('Mantis model: the stream', () => {
-  it('finds a release, and hands the shot out 1 s later with its follow-through', () => {
+  it('cuts the shot at the release it is told of, and hands it out 1 s later with its follow-through', () => {
     const m = new MantisStream();
     const shots: MantisRawShot[] = [];
     const release = 3000;
     for (let k = 0; k < release + 500; k++) {
-      // Still for the calibration, then the bow turns up slowly until the release
+      // Still for the calibration, then the bow turns up 0.4 °/s until the release
       const gx = k > 2000 && k < release ? 0.4 : 0;
-      const shot = m.push(still({ gx: gx + 0.2, jm: jolt(release, k) }));
+      const shot = m.push(still({ gx: gx + 0.2 }), k * 2.5);
       if (shot) shots.push(shot);
+      if (k === release) expect(m.release(k * 2.5)).toBeUndefined();
     }
     expect(m.calibrator.calibrated).toBe(true);
     expect(shots).toHaveLength(1);
     const s = shots[0];
-    expect(s.sample).toBeGreaterThanOrEqual(release - 2);
-    expect(s.sample).toBeLessThanOrEqual(release + 3);
+    expect(s.sample).toBe(release);
+    expect(s.time).toBe(release * 2.5);
     // Everything from the start (less than 15 s), and up to 1 s after
     expect(s.pitch.length).toBe(s.sample + 400);
     expect(s.shotIndex).toBe(s.sample);
     expect(s.holdIndex).toBe(s.shotIndex - 300);
     expect(s.pullIndex).toBe(s.shotIndex - 60);
-    // The trace is the gyro (less its bias) times 1/400 s
-    expect(s.pitch[2900] - s.pitch[2500]).toBeCloseTo((400 * 0.4) / 400, 1);
+    // The trace is the gyro (less its bias) times 1/400 s: 1 s at 0.4 °/s
+    expect(s.pitch[2900] - s.pitch[2500]).toBeCloseTo(0.4, 2);
   });
 
-  it('takes no new release within 2 s, and none while the bow leans more than 50°', () => {
+  it('resamples to 400 Hz, so the trace is in real degrees at any rate', () => {
     const m = new MantisStream();
-    const shots: MantisRawShot[] = [];
-    const jolts = [1000, 1600, 3000];
-    for (let k = 0; k < 4000; k++) {
-      const at = jolts.find((j) => k >= j && k < j + 8);
-      const shot = m.push(still({ jm: at === undefined ? 0.05 : jolt(at, k), cant: k > 2500 ? 60 : 0 }));
-      if (shot) shots.push(shot);
-    }
-    const last = m.flush();
-    if (last) shots.push(last);
-    expect(shots.map((s) => Math.round(s.sample / 100))).toEqual([10]);
+    // 2 s still, then 1 s turning up at 10 °/s, sent at 340 Hz
+    const dt = 1000 / 340;
+    for (let k = 0; k * dt <= 3000; k++) m.push(still({ gx: k * dt > 2000 ? 10 : 0 }), k * dt);
+    expect(m.count).toBeGreaterThan(1195);
+    expect(m.count).toBeLessThanOrEqual(1201);
+    expect(m.pitchNow).toBeCloseTo(10, 0);
+  });
+
+  it('hands out a shot still waiting when the next release comes, and leaves gaps unfilled', () => {
+    const m = new MantisStream();
+    m.push(still(), 0);
+    m.push(still(), 1000);
+    expect(m.count).toBe(2);
+    for (let k = 1; k <= 400; k++) m.push(still(), 1000 + k * 2.5);
+    m.release(1500);
+    for (let k = 401; k <= 500; k++) m.push(still(), 1000 + k * 2.5);
+    const first = m.release(2200)!;
+    expect(first.time).toBe(1500);
+    // Its follow-through is what came until the newest sample (0.75 s)
+    expect(first.pitch.length - first.shotIndex).toBe(301);
+    expect(m.flush()!.time).toBe(2200);
   });
 });
 
@@ -207,12 +223,13 @@ describe('Mantis model: score and direction', () => {
     });
   };
 
-  it('gives 88 for steps of 0.01° all through the hold', () => {
+  it('scores steps of 0.01° all through the hold as the app scores its 0.0087', () => {
     const points = line(Array.from({ length: 201 }, () => [0.01, 0.01] as [number, number]));
     // Weighted towards the release: the largest quarter sits at weights 0.75–1
     const score = stabilityScore(points, 1, 200, 'pitch');
-    expect(score).toBeGreaterThan(100 - 1200 * 0.01);
-    expect(score).toBeLessThan(100 - 1200 * 0.01 * 0.75);
+    const step = 0.01 * MANTIS_STEP_SCALE;
+    expect(score).toBeGreaterThan(100 - 1200 * step);
+    expect(score).toBeLessThan(100 - 1200 * step * 0.75);
   });
 
   it('names the direction the aim moved into the release', () => {
