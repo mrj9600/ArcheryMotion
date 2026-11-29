@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { ShotTrace } from '../data/models';
 import { MantisPhase, MantisProblem, zeroFrom } from './mantis-core';
-import { compareLines, PLAY_MS, PLAY_STEP, playLength, releasePoint, TRACE_SIZE, traceDrawing, TraceZoom } from './trace-geometry';
+import { compareLines, PLAY_MS, PLAY_STEP, playLength, playStart, releasePoint, TRACE_SIZE, traceDrawing, TraceZoom } from './trace-geometry';
 import { TraceZero } from './trace-zero.service';
 
 const PHASE_LABEL: Record<MantisPhase, string> = {
@@ -96,9 +96,10 @@ export class ShotTraceView {
 
   protected play(): void {
     this.stop();
-    const length = playLength(this.trace().shot);
-    // From the start, with an empty tail as the app does
-    this.playAt.set(0);
+    const shot = this.trace().shot;
+    const length = playLength(shot);
+    // From at most 2 s before the draw, with an empty tail as the app does
+    this.playAt.set(playStart(shot));
     this.timer = setInterval(() => {
       const next = (this.playAt() ?? 0) + PLAY_STEP;
       if (next >= length + PLAY_STEP) this.stop();

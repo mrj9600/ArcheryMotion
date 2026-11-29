@@ -137,6 +137,21 @@ export function pointSeconds(shot: MantisStoredShot, from: number, to: number): 
   return (sign * samples) / shot.sampleRate;
 }
 
+/**
+ * Seconds of setup a playback shows before the draw. Our own limit, not the app's: the
+ * app plays all the setup it kept (up to 15 s), which is long when the bow was never
+ * lowered past −25° before the draw.
+ */
+export const PLAY_SETUP_S = 2;
+
+/** The point a playback starts at: at most PLAY_SETUP_S before the draw. */
+export function playStart(shot: MantisStoredShot): number {
+  const draw = shot.analysis?.drawIndex ?? 0;
+  let k = draw;
+  while (k > 0 && pointSeconds(shot, k - 1, draw) <= PLAY_SETUP_S) k--;
+  return k;
+}
+
 /** Number of points a playback runs through. */
 export function playLength(shot: MantisStoredShot): number {
   return analyzedPoints(shot).length;
@@ -151,7 +166,7 @@ export function traceDrawing(shot: MantisStoredShot, zoom: TraceZoom, zeroCant: 
   const all = analyzedPoints(shot);
   const playing = at !== undefined;
   const end = playing ? Math.min(at, all.length - 1) : all.length - 1;
-  const start = playing ? Math.max(0, end - PLAY_TAIL) : 0;
+  const start = playing ? Math.max(playStart(shot), end - PLAY_TAIL) : 0;
   const f = playing ? traceFrame(all, shot, zoom, [start, end + 1]) : traceFrame(all, shot, zoom);
   const a = shot.analysis;
   const markers: TraceMarker[] = [];

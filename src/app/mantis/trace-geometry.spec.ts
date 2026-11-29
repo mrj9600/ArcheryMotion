@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Session, ShotRecord } from '../data/models';
 import { analyzeShot, downsampleShot, MantisRawShot } from './mantis-core';
 import { tracesFromRecording } from './replay';
-import { PLAY_TAIL, releasePoint, TRACE_SIZE, traceDrawing } from './trace-geometry';
+import { PLAY_SETUP_S, PLAY_TAIL, playStart, pointSeconds, releasePoint, TRACE_SIZE, traceDrawing } from './trace-geometry';
 
 /** Up from 10° below, down onto the target, held, released at 2800 (400 Hz), followed through. */
 function shot(): MantisRawShot {
@@ -78,6 +78,34 @@ describe('trace playback', () => {
     const at = traceDrawing(stored, 'all', 0, rel);
     expect(at.markers.some((m) => m.kind === 'release')).toBe(true);
     expect([at.tx, at.ty]).toEqual([at.cx, at.cy]);
+  });
+});
+
+describe('playback start', () => {
+  it('starts at most 2 s before the draw, with an empty tail', () => {
+    // 10 s of still setup before the shot
+    const raw = shot();
+    const pad = 4000;
+    const pre = (v: number[]) => [...Array<number>(pad).fill(v[0]), ...v];
+    const long = analyzeShot(
+      downsampleShot({
+        ...raw,
+        pitch: pre(raw.pitch),
+        yaw: pre(raw.yaw),
+        absPitch: pre(raw.absPitch),
+        cant: pre(raw.cant),
+        shotIndex: raw.shotIndex + pad,
+        holdIndex: raw.holdIndex + pad,
+        pullIndex: raw.pullIndex + pad,
+        sample: raw.sample + pad,
+      }),
+    );
+    const draw = long.analysis!.drawIndex;
+    const from = playStart(long);
+    expect(from).toBeGreaterThan(0);
+    expect(pointSeconds(long, from, draw)).toBeCloseTo(PLAY_SETUP_S, 1);
+    const first = traceDrawing(long, 'all', 0, from);
+    expect(first.lines.reduce((n, l) => n + l.points.split(' ').length, 0)).toBe(1);
   });
 });
 
