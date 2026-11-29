@@ -34,6 +34,14 @@ const BACKLOG_MS = 1000;
 const BURST_JUDGE_MS = 50;
 
 /**
+ * Once judged a burst, the lag is checked again every this many ms of arrival time. When it
+ * no longer shrinks much faster than real time, the held-back packets are through, and what
+ * is left of the lag is packets the counter could not show were lost (a multiple of 256).
+ * Recording 2026-11-29 12:42: the MantisX stayed 1.5 s behind the WitMotion for 20 minutes.
+ */
+const BURST_WATCH_MS = 250;
+
+/**
  * MantisX sensor (e.g. "mantis674"). Sends pitch and roll computed in the sensor,
  * gyro x/z and the size of the dynamic acceleration at ~400 Hz. No yaw/heading.
  * Protocol: docs/mantisx-protocol.md.
@@ -182,7 +190,8 @@ class MantisXBleSensor implements MotionSensor {
  *   time again with the next counter. The samples then belong at the arrival time.
  *   Continuing here put the whole rest of a recording 1–15 s too early (club evenings
  *   24–25 November 2026), so the bow and the other sensors no longer lined up.
- * The two are told apart by how fast the lag shrinks over the first BURST_JUDGE_MS.
+ * The two are told apart by how fast the lag shrinks over the first BURST_JUDGE_MS, and a
+ * burst is over when the lag stops shrinking that fast (checked every BURST_WATCH_MS).
  */
 export class PacketClock {
   private lastCounter?: number;
@@ -211,12 +220,11 @@ export class PacketClock {
         this.behind = { arrival, lag, burst: false };
         return continued;
       }
-      if (this.behind.burst) return continued;
       const judged = arrival - this.behind.arrival;
-      if (judged < BURST_JUDGE_MS) return continued;
+      if (judged < (this.behind.burst ? BURST_WATCH_MS : BURST_JUDGE_MS)) return continued;
       // A burst catches up many times faster than real time; real time keeps the lag
       if (this.behind.lag - lag > judged) {
-        this.behind.burst = true;
+        this.behind = { arrival, lag, burst: true };
         return continued;
       }
     }

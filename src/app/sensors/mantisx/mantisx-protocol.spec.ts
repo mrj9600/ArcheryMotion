@@ -86,6 +86,23 @@ describe('PacketClock', () => {
     expect(last).toBeCloseTo(16000 + 99 * 3 * ms, 3);
   });
 
+  it('goes back to the arrival time when a burst leaves a lag behind', () => {
+    // 256 packets lost (the counter wraps, so it looks in sequence), the first few after it
+    // bunched together, then real time again 1.5 s behind
+    const clock = clockAt(1000);
+    let counter = 5;
+    let last = 0;
+    for (let i = 0; i < 50; i++) {
+      counter = (counter + 1) & 0xff;
+      clock.endTime(2800 + i * 1.2, 3, ms, counter);
+    }
+    for (let i = 0; i < 400; i++) {
+      counter = (counter + 1) & 0xff;
+      last = clock.endTime(2900 + i * 3 * ms, 3, ms, counter);
+    }
+    expect(last).toBeCloseTo(2900 + 399 * 3 * ms, 3);
+  });
+
   it('jumps to the arrival time after lost packets', () => {
     const clock = clockAt(1000);
     expect(clock.endTime(115000, 3, ms, 9)).toBe(115000);
