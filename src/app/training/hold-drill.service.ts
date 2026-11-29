@@ -1,3 +1,4 @@
+import { hasBowFrame, toBowSample } from '../sensors/bow-frame';
 import { Injectable, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { HoldDrill, HoldRep } from '../data/models';
@@ -107,14 +108,15 @@ export class HoldDrillRunner {
     session.drill = drill;
     await this.recorder.saveSession();
 
-    // A MantisX on the bow tells the hold from the set-up by the raise onto the target
+    // A bow sensor with a known frame (a MantisX, or a WitMotion standing lodret) tells the hold from the set-up by the raise onto the target
     const kind = this.recorder.mainBow()?.sensor.kind;
-    this.detector = new HoldDetector(HOLD_LIMITS, kind === 'mantisx-ble');
+    this.detector = new HoldDetector(HOLD_LIMITS, hasBowFrame(kind));
     this.levelDetector = new HoldDetector({ ...HOLD_LIMITS, settleMs: LEVEL_SETTLE_MS });
     this.releases = new ReleaseDetector(this.recorder.threshold(), kind);
     this.results.set([]);
-    this.subscription = this.manager.sampleEvents.subscribe(({ slot, sample }) => {
+    this.subscription = this.manager.sampleEvents.subscribe(({ slot, sample: raw }) => {
       if (slot !== this.recorder.mainBow()) return;
+      const sample = toBowSample(raw, slot.sensor.kind);
       this.lastSampleTime = sample.time;
       if (sample.euler) this.lastEuler = sample.euler;
       this.releases.threshold = this.recorder.threshold();

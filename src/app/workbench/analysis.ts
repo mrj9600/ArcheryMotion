@@ -1,3 +1,4 @@
+import { hasBowFrame } from '../sensors/bow-frame';
 import { MotionSample, Vec3 } from '../sensors/sensor.model';
 import { SensorData } from '../recording/recording-file';
 import { RELEASE_G, ReleaseDetector } from '../recording/release-detector';
@@ -100,7 +101,7 @@ export function sampleAt(data: SensorData, i: number): MotionSample {
   };
 }
 
-/** Runs the release detection over a whole recording; returns the release times. */
+/** Runs the release detection over a whole recording (in the bow's frame, see bow-frame.ts); returns the release times. */
 export function detectReleases(data: SensorData, threshold: number, kind?: string, limits?: HoldLimits): number[] {
   const detector = new ReleaseDetector(threshold, kind, limits);
   const out: number[] = [];
@@ -117,7 +118,7 @@ export function detectReleases(data: SensorData, threshold: number, kind?: strin
  * the release threshold end a hold, as in the drill.
  */
 export function detectHolds(data: SensorData, limits: HoldLimits, releaseThreshold = RELEASE_G, kind?: string): HoldStats[] {
-  const detector = new HoldDetector(limits, kind === 'mantisx-ble');
+  const detector = new HoldDetector(limits, hasBowFrame(kind));
   const releases = new ReleaseDetector(releaseThreshold, kind, limits);
   const out: HoldStats[] = [];
   for (let i = 0; i < data.t.length; i++) {

@@ -144,6 +144,9 @@
         @if (roleHint(slot.role()); as hint) {
           <p class="muted hint">{{ hint }}</p>
         }
+        @if (slot.role() === 'bow' && slot.sensor.kind === 'witmotion-ble') {
+          <p class="muted hint">{{ witOnBowHint }}</p>
+        }
       </div>
     } @empty {
       <p class="muted">Ingen sensorer forbundet.</p>
@@ -226,7 +229,7 @@
 
       <div class="tags">
         @if (measuresElevation()) {
-          <p class="muted small">Målets højde måles af MantisX ved hvert skud.</p>
+          <p class="muted small">Målets højde måles af sensoren på buen ved hvert skud.</p>
         } @else {
           <div class="segmented" role="group" aria-label="Målets højde">
             @for (t of targets; track t.value) {

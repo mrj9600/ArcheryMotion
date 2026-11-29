@@ -32,8 +32,8 @@ describe('bowMotion (MantisX)', () => {
     expect(m.up[0]).toBeCloseTo(0, 4);
   });
 
-  it('is only made for a MantisX', () => {
-    expect(bowMotion(constant(3, [1, 0, 0]), 'witmotion-ble')).toBeUndefined();
+  it('is only made for a sensor with a bow frame', () => {
+    expect(bowMotion(constant(3, [1, 0, 0]), 'simulated')).toBeUndefined();
   });
 });
 
@@ -69,7 +69,7 @@ describe('shotSpan', () => {
     expect(span[0]).toBeLessThan(2200);
     expect(span[1]).toBeGreaterThan(9900);
     expect(span[1]).toBeLessThan(10100);
-    expect(shotSpan({ t, euler: e }, 'witmotion-ble', 8000)).toBeUndefined();
+    expect(shotSpan({ t, euler: e }, 'simulated', 8000)).toBeUndefined();
   });
 });
 
@@ -87,6 +87,6 @@ describe('elevationAt', () => {
     expect(targetFromElevation(e)).toBe('up');
     expect(targetFromElevation(-3)).toBe('level');
     expect(elevationLabel(-13.6)).toBe('14° ned');
-    expect(elevationAt({ t, euler }, 'witmotion-ble', 1500)).toBeUndefined();
+    expect(elevationAt({ t, euler }, 'simulated', 1500)).toBeUndefined();
   });
 });

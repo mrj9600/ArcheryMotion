@@ -1,7 +1,8 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { Recording } from '../recording/recording-file';
 import { HOLD_LIMITS, HoldLimits } from '../training/hold-detector';
-import { RELEASE_G } from '../recording/release-detector';
+import { RELEASE_G, releaseThreshold } from '../recording/release-detector';
+import { hasBowFrame, toBowData } from '../sensors/bow-frame';
 import { SENSOR_PLACEMENTS, SENSOR_ROLES } from '../sensors/sensor.model';
 import { Channel, channelsOf, detectHolds, detectReleases } from './analysis';
 import { Marker, Span } from './signal-plot';
@@ -56,6 +57,12 @@ export class Workbench {
   readonly detectSensor = signal(0);
 
   readonly threshold = signal(RELEASE_G);
+
+  /** The detection sensor's data in the bow's frame (a WitMotion is turned; see bow-frame.ts). */
+  readonly bowData = computed(() => {
+    const data = this.recording()?.sensors[this.detectSensor()];
+    return data && toBowData(data, this.sensors()[this.detectSensor()]?.kind);
+  });
   readonly limits = signal<HoldLimits>({ ...HOLD_LIMITS });
 
   readonly sensors = computed<SensorView[]>(() => {
@@ -87,12 +94,12 @@ export class Workbench {
   readonly drill = computed(() => this.recording()?.header.session.drill);
 
   readonly releases = computed(() => {
-    const data = this.recording()?.sensors[this.detectSensor()];
+    const data = this.bowData();
     return data ? detectReleases(data, this.threshold(), this.sensors()[this.detectSensor()]?.kind, this.limits()) : [];
   });
 
   readonly holds = computed(() => {
-    const data = this.recording()?.sensors[this.detectSensor()];
+    const data = this.bowData();
     return data ? detectHolds(data, this.limits(), this.threshold(), this.sensors()[this.detectSensor()]?.kind) : [];
   });
 
@@ -105,9 +112,9 @@ export class Workbench {
     }));
   });
 
-  /** How far the bow turned in each shot's release (the detection sensor, MantisX only). */
+  /** How far the bow turned in each shot's release (the detection sensor, in the bow's frame). */
   readonly releaseTurns = computed(() => {
-    const data = this.recording()?.sensors[this.detectSensor()];
+    const data = this.bowData();
     const view = this.sensors()[this.detectSensor()];
     const out = new Map<string, ReleaseTurn>();
     const motion = data && view ? bowMotion(data, view.kind) : undefined;
@@ -121,13 +128,13 @@ export class Workbench {
 
   /**
    * Each arm sensor's up/down and left/right in the hold and release. The directions are
-   * found from the raises in the recording (see arm-motion.ts); needs a MantisX on the bow.
+   * found from the raises in the recording (see arm-motion.ts); needs a bow sensor with a bow frame.
    */
   readonly arms = computed<ArmView[]>(() => {
     const rec = this.recording();
     const bowIndex = this.detectSensor();
-    const bow = rec?.sensors[bowIndex];
-    if (!rec || !bow || this.sensors()[bowIndex]?.kind !== 'mantisx-ble') return [];
+    const bow = this.bowData();
+    if (!rec || !bow || !hasBowFrame(this.sensors()[bowIndex]?.kind)) return [];
     const shots = this.shots().filter((s) => !s.discarded);
     const timeBug = hasMantisTimeBug(rec.header.session.app?.build);
     const out: ArmView[] = [];
@@ -161,7 +168,7 @@ export class Workbench {
     const out = new Map<string, number>();
     const rec = this.recording();
     const index = this.detectSensor();
-    const bow = rec?.sensors[index];
+    const bow = this.bowData();
     const kind = this.sensors()[index]?.kind ?? '';
     for (const shot of this.shots()) {
       const e = shot.elevation ?? (bow ? elevationAt(bow, kind, shot.releaseTime) : undefined);
@@ -174,14 +181,14 @@ export class Workbench {
   readonly replayShotId = signal<string | undefined>(undefined);
 
   /**
-   * Every shot ready to be played back, by shot id: the bow (MantisX) and the arm sensors,
+   * Every shot ready to be played back, by shot id: the bow sensor and the arm sensors,
    * from the raise to the let-down. Shots where the raise or let-down is not found are left out.
    */
   readonly replays = computed(() => {
     const out = new Map<string, ReplayTrace>();
     const rec = this.recording();
     const bowIndex = this.detectSensor();
-    const bow = rec?.sensors[bowIndex];
+    const bow = this.bowData();
     const kind = this.sensors()[bowIndex]?.kind ?? '';
     const motion = bow ? bowMotion(bow, kind) : undefined;
     if (!bow || !motion) return out;
@@ -212,10 +219,10 @@ export class Workbench {
 
   /**
    * The whole shot around a release: from when the bow starts to be raised to when it starts
-   * to be taken down (MantisX on the bow), or 4 s before to 2 s after when that is not found.
+   * to be taken down (a bow sensor with a bow frame), or 4 s before to 2 s after when that is not found.
    */
   shotSpan(releaseTime: number): [number, number] {
-    const data = this.recording()?.sensors[this.detectSensor()];
+    const data = this.bowData();
     const kind = this.sensors()[this.detectSensor()]?.kind ?? '';
     return (data && shotSpan(data, kind, releaseTime)) ?? [releaseTime - 4000, releaseTime + 2000];
   }
@@ -249,6 +256,7 @@ export class Workbench {
     const mantis = sensors.findIndex((s) => s.role === 'bow' && s.kind === 'mantisx-ble');
     const bow = mantis >= 0 ? mantis : sensors.findIndex((s) => s.role === 'bow');
     this.detectSensor.set(Math.max(0, bow));
+    this.threshold.set(releaseThreshold(sensors[Math.max(0, bow)]?.kind));
     const shown = new Set<string>();
     this.sensors().forEach((s) => {
       const main = s.channels.some((c) => c.key === 'bow') ? ['bow', 'euler'] : ['gyro', 'euler'];
@@ -298,7 +306,7 @@ export class Workbench {
   }
 
   resetDetection(): void {
-    this.threshold.set(RELEASE_G);
+    this.threshold.set(releaseThreshold(this.sensors()[this.detectSensor()]?.kind));
     this.limits.set({ ...HOLD_LIMITS });
   }
 }

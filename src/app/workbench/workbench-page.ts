@@ -42,7 +42,7 @@ export class WorkbenchPage {
   readonly session = input<string>();
 
   readonly widths = WIDTHS;
-  readonly thresholds = [0.5, 1, 2, 3, 4, 6, 8];
+  readonly thresholds = [0.5, 1, 1.5, 2, 3, 4, 6, 8];
   readonly targets = TARGET_ELEVATIONS;
   readonly stored = signal<Session[]>([]);
   readonly pickedId = signal<string | undefined>(undefined);
@@ -57,7 +57,7 @@ export class WorkbenchPage {
     { key: 'end', label: 'Slut over (°/s)' },
     { key: 'settleMs', label: 'Roligt i (ms)' },
     { key: 'driftLimit', label: 'Flyt under hold (°)' },
-    { key: 'raiseDeg', label: 'Løftet op på målet (°, MantisX)' },
+    { key: 'raiseDeg', label: 'Løftet op på målet (°)' },
   ];
 
   readonly header = computed(() => this.wb.recording()?.header);

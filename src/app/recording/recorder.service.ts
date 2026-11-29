@@ -1,4 +1,5 @@
-import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { toBowSample } from '../sensors/bow-frame';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { BUILD_INFO } from '../build-info';
 import { Db, newId } from '../data/db';
@@ -10,7 +11,7 @@ import { DataWatch } from './data-watch';
 import { targetFromElevation } from '../workbench/bow-motion';
 import { LiveMotion } from './live-motion';
 import { PauseDetector } from './pause-detector';
-import { RELEASE_G, ReleaseDetector } from './release-detector';
+import { ReleaseDetector, releaseThreshold } from './release-detector';
 
 interface Track {
   index: number;
@@ -42,8 +43,13 @@ export class Recorder {
   readonly target = signal<TargetElevation>('level');
   readonly distance = signal<number | undefined>(undefined);
   readonly crawl = signal<string>('');
-  /** Release threshold in g. */
-  readonly threshold = signal(RELEASE_G);
+  /** Release thresholds chosen by hand, per bow sensor kind (g). */
+  private readonly chosenThreshold = signal<Record<string, number>>({});
+  /** Release threshold in g for the main bow sensor: chosen by hand, or its kind's default. */
+  readonly threshold = computed(() => {
+    const kind = this.mainBow()?.sensor.kind ?? '';
+    return this.chosenThreshold()[kind] ?? releaseThreshold(kind);
+  });
   readonly sound = signal(true);
   /** Set while paused: saving stops, and so does the release detection. */
   readonly paused = signal<'auto' | 'manual' | undefined>(undefined);
@@ -275,7 +281,8 @@ export class Recorder {
   }
 
   setThreshold(g: number): void {
-    this.threshold.set(g);
+    const kind = this.mainBow()?.sensor.kind ?? '';
+    this.chosenThreshold.update((m) => ({ ...m, [kind]: g }));
     this.detector.threshold = g;
   }
 
@@ -312,13 +319,15 @@ export class Recorder {
       this.detector = new ReleaseDetector(this.threshold(), slot.sensor.kind);
       this.detectorSlot = slot;
     }
+    // The main bow sensor's sample in the bow's frame (a WitMotion is turned; see bow-frame.ts)
+    const bowSample = mainBow ? toBowSample(sample, slot.sensor.kind) : sample;
     if (mainBow) {
-      const change = this.pauseDetector.feed(sample);
+      const change = this.pauseDetector.feed(bowSample);
       if (change === 'pause' && !this.paused()) this.beginPause('auto', t);
       else if (change === 'resume' && this.paused() === 'auto') this.endPause(t);
     }
     // The live view shows the movement also during a pause
-    this.live.add(slot, t, sample, mainBow);
+    this.live.add(slot, t, bowSample, mainBow);
     if (this.paused()) {
       if (mainBow) this.shotOpen.set(false);
       track.recent.push({ t, sample });
@@ -327,7 +336,7 @@ export class Recorder {
     }
     session.sampleCount++;
     this.write(track.buffer.add(t, sample));
-    if (mainBow && this.detector.feed(sample)) {
+    if (mainBow && this.detector.feed(bowSample)) {
       void this.addShot(t, 'auto');
     }
     if (mainBow && this.detector.open !== this.shotOpen()) {

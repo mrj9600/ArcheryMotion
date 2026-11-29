@@ -1,4 +1,5 @@
 import { SensorData } from '../recording/recording-file';
+import { hasBowFrame } from '../sensors/bow-frame';
 
 const DEG = Math.PI / 180;
 
@@ -23,14 +24,14 @@ export interface BowMotion {
 }
 
 /**
- * The bow's turning up/down and left/right, for a MantisX on the bow. The sensor's
+ * The bow's turning up/down and left/right, for a bow sensor (in the bow's frame). The sensor's
  * rotation is split using its cant and pitch, so a canted bow still shows "left" as left.
  * Turning about the arrow axis (not measured) is left out, which only matters when the bow
  * points far up or down (the left/right part is good within about ±30°).
- * Returns undefined for other sensors (WitMotion on the bow needs its axes found first).
+ * `data` must be in the bow's frame (see bow-frame.ts); undefined for sensors without one.
  */
 export function bowMotion(data: SensorData, kind: string): BowMotion | undefined {
-  if (kind !== 'mantisx-ble' || !data.gyro || !data.euler) return undefined;
+  if (!hasBowFrame(kind) || !data.gyro || !data.euler) return undefined;
   const n = data.t.length;
   const up = new Float32Array(n);
   const right = new Float32Array(n);
@@ -107,7 +108,7 @@ const SETUP_STILL_MS = 500;
 /** Taken down after the shot: the bow points this much further down than in the follow-through (degrees). */
 const LETDOWN_DROP = 12;
 
-/** Median of the MantisX pitch between two times, or undefined without data. */
+/** Median of the pitch (bow frame) between two times, or undefined without data. */
 function medianPitch(t: Float64Array, euler: Float32Array, from: number, to: number): number | undefined {
   const v: number[] = [];
   for (let k = firstAt(t, from); k < t.length && t[k] < to; k++) if (Number.isFinite(euler[3 * k + 1])) v.push(euler[3 * k + 1]);
@@ -122,10 +123,11 @@ export const LEVEL_DEG = 5;
 /**
  * Where the bow pointed at the aim, in degrees above level (+ up, − down): the median
  * pitch over AIM_WINDOW (400 to 300 ms before the release).
- * MantisX only. This measures the target's angle better than a button pressed in the field.
+ * Needs a bow frame (see bow-frame.ts). This measures the target's angle better than a button
+ * pressed in the field.
  */
 export function elevationAt(data: SensorData, kind: string, releaseTime: number): number | undefined {
-  if (kind !== 'mantisx-ble' || !data.euler) return undefined;
+  if (!hasBowFrame(kind) || !data.euler) return undefined;
   const pitch = medianPitch(data.t, data.euler, releaseTime + AIM_WINDOW[0], releaseTime + AIM_WINDOW[1]);
   return pitch === undefined ? undefined : -pitch;
 }
@@ -143,11 +145,11 @@ export function elevationLabel(elevation: number): string {
 
 /**
  * The whole shot: from when the bow starts to be raised from the set-up (pointing down) to
- * when it starts to be taken down after the release. MantisX only (pitch + = pointing
- * down). Returns undefined when the raise or the let-down is not found within 15 s / 10 s.
+ * when it starts to be taken down after the release. Needs data in the bow's frame (pitch
+ * + = pointing down). Returns undefined when the raise or the let-down is not found within 15 s / 10 s.
  */
 export function shotSpan(data: SensorData, kind: string, releaseTime: number): [number, number] | undefined {
-  if (kind !== 'mantisx-ble' || !data.euler) return undefined;
+  if (!hasBowFrame(kind) || !data.euler) return undefined;
   const { t, euler } = data;
   const pitch = (k: number) => euler[3 * k + 1];
   // Raise: the last set-up sample before the release, then back to where the bow was still

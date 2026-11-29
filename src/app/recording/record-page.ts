@@ -1,3 +1,4 @@
+import { hasBowFrame } from '../sensors/bow-frame';
 import { Confirm } from '../shared/confirm';
 import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -34,7 +35,7 @@ export class RecordPage implements OnDestroy {
    */
   readonly devMachine = ['localhost', '127.0.0.1'].includes(location.hostname);
   readonly targets = TARGET_ELEVATIONS;
-  readonly thresholds = [0.5, 1, 2, 3, 4, 6, 8];
+  readonly thresholds = [0.5, 1, 1.5, 2, 3, 4, 6, 8];
 
   readonly busy = signal(false);
   readonly error = signal<string | undefined>(undefined);
@@ -147,6 +148,10 @@ export class RecordPage implements OnDestroy {
     const label = this.roles.find((r) => r.value === role)?.label ?? role;
     return label.replace(/\s*\(.*\)/, '');
   }
+
+  /** How a WitMotion must stand on the bow for its angles to be read (see bow-frame.ts). */
+  readonly witOnBowHint =
+    'Sæt WitMotion lodret på håndsektionen: den lange side op og ned langs buen, og oversiden (med mærkatet) vendt til højre set bagfra, væk fra pilehylden på en højrehåndsbue. Ligger den vandret, kan dens vinkler ikke bruges.';
 
   /** Where a sensor with this role goes on the archer. */
   roleHint(role: SensorRole): string | undefined {
@@ -302,7 +307,7 @@ export class RecordPage implements OnDestroy {
   }
 
   /** A MantisX on the bow measures each target's angle, so the up/level/down buttons are not needed. */
-  readonly measuresElevation = computed(() => this.recorder.mainBow()?.sensor.kind === 'mantisx-ble');
+  readonly measuresElevation = computed(() => hasBowFrame(this.recorder.mainBow()?.sensor.kind));
 }
 
 const MODE_KEY = 'archery-motion.record-mode';

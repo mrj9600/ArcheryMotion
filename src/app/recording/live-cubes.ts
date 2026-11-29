@@ -1,4 +1,5 @@
 import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
+import { hasBowFrame } from '../sensors/bow-frame';
 import { SensorManager } from '../sensors/sensor-manager.service';
 import { ReplayCube } from '../workbench/replay-cube';
 import { armPose, cubePose, ReplayTrace } from '../workbench/shot-replay';
@@ -58,7 +59,7 @@ const f = (x: number) => Math.abs(x).toLocaleString('da-DK', { minimumFractionDi
           Orange er de sidste 0,2 s, blå det sidste sekund. Cant er buens egen hældning.
         </p>
       } @else {
-        <p class="note">{{ v.bowKind && v.bowKind !== 'mantisx-ble' ? 'Live-visningen kræver en MantisX på buen.' : 'Venter på data fra buen…' }}</p>
+        <p class="note">{{ v.bowKind && !hasBowFrame(v.bowKind) ? 'Live-visningen kræver en MantisX eller en WitMotion på buen.' : 'Venter på data fra buen…' }}</p>
       }
     </section>
   `,
@@ -105,6 +106,7 @@ const f = (x: number) => Math.abs(x).toLocaleString('da-DK', { minimumFractionDi
   `,
 })
 export class LiveCubes implements OnDestroy {
+  protected readonly hasBowFrame = hasBowFrame;
   private readonly live = inject(LiveMotion);
   private readonly manager = inject(SensorManager);
 

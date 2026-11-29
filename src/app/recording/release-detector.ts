@@ -1,13 +1,27 @@
 import { MotionSample } from '../sensors/sensor.model';
+import { hasBowFrame } from '../sensors/bow-frame';
 import { HOLD_LIMITS, HoldDetector, HoldLimits } from '../training/hold-detector';
 
 /**
  * Default release threshold (g). In the field recordings (MantisX on a 42 lb barebow,
  * 2026-11-23/24) every shot gave 9.1–16 g, while swinging and lowering the bow after a
  * shot gave up to 1.8 g, and a knock on the bow between shots 4.5 g, which the old 4 g
- * counted as a shot. Not yet checked with a WitMotion sensor on the bow.
+ * counted as a shot.
  */
 export const RELEASE_G = 6;
+
+/**
+ * Default release threshold for a WitMotion on the bow (g). It sits lower on the riser and
+ * measures at 200 Hz, so it sees much less of the jolt: 2.3–3.3 g against the MantisX's
+ * 13–16 g on the same shots (29 November 2026). Within holds every one of 20 shots was found
+ * from 0.75 to 2.5 g with no false shots; 3 g lost 7, 0.5 g gave 2 false ones.
+ */
+export const WIT_RELEASE_G = 1.5;
+
+/** The default release threshold for a bow sensor of this kind (g). */
+export function releaseThreshold(kind: string | undefined): number {
+  return kind === 'witmotion-ble' ? WIT_RELEASE_G : RELEASE_G;
+}
 
 /**
  * A jolt counts as a release only while the bow is held at full draw: during a hold found
@@ -38,13 +52,16 @@ export class ReleaseDetector {
   private readonly hold: HoldDetector;
   private holdEnded = -Infinity;
 
-  /** `kind`: the bow sensor's kind; a MantisX's pitch lets the hold detection check the raise. */
+  /**
+   * `kind`: the bow sensor's kind. With a known bow frame (see bow-frame.ts) its pitch lets
+   * the hold detection check the raise; the samples must then be in the bow's frame.
+   */
   constructor(
     public threshold = RELEASE_G,
     kind?: string,
     limits: HoldLimits = HOLD_LIMITS,
   ) {
-    this.hold = new HoldDetector(limits, kind === 'mantisx-ble');
+    this.hold = new HoldDetector(limits, hasBowFrame(kind));
   }
 
   /** A jolt now would count as a shot: the bow is held (or the hold just ended). Updated by feed(). */
