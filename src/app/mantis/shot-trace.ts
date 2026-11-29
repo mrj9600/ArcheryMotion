@@ -28,7 +28,7 @@ const DIRECTION_LABEL: Record<MantisProblem['direction'], string> = {
  * One shot as the MantisX app shows it (docs/mantis-skudmodel.md, section 8): the aim's
  * trace in degrees around the release, coloured by phase, with the ring grid, markers for
  * the draw, the hold and the release, two cant ticks, and the shot's score and times.
- * "Afspil" plays the shot back slowly as the app does: the last second of the trace up to
+ * "Afspil" plays the shot back slowly as the app does: the last 0.25 s of the trace up to
  * the point played, with the cant ticks on that point.
  */
 @Component({

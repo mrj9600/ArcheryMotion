@@ -64,11 +64,14 @@ export interface TraceFrame {
   scale: number;
 }
 
-/** Points the playback shows: the last second up to where it has come (the app's 100 points). */
-export const PLAY_TAIL = 100;
-/** The playback moves this many points every PLAY_MS, as the app does (about 0.6 × real time). */
-export const PLAY_STEP = 4;
-export const PLAY_MS = 70;
+/**
+ * The playback as the app's archery screen sets it (its trace view's defaults, 4 points per
+ * 70 ms and 100 points shown, are overridden there): 1 point (1/100 s) every 35 ms, about
+ * 0.3 × real time, showing the last 25 points (0.25 s) up to where it has come.
+ */
+export const PLAY_TAIL = 25;
+export const PLAY_STEP = 1;
+export const PLAY_MS = 35;
 
 /** The frame that fits points `from`–`to` into the drawing (by default, all or from the aim on). */
 export function traceFrame(points: MantisPoint[], shot: MantisStoredShot, zoom: TraceZoom, range?: [number, number]): TraceFrame {
@@ -130,7 +133,7 @@ export function playLength(shot: MantisStoredShot): number {
 
 /**
  * Everything to draw for one shot. `zeroCant` is added to the cant the ticks show. With
- * `at` (a point index) it is the playback: only the last second up to that point, framed
+ * `at` (a point index) it is the playback: only the last 0.25 s up to that point, framed
  * on it, with the cant ticks on the point and turned by its cant.
  */
 export function traceDrawing(shot: MantisStoredShot, zoom: TraceZoom, zeroCant: number, at?: number): TraceDrawing {
