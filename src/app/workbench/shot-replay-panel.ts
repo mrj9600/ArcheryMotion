@@ -288,11 +288,11 @@ export class ShotReplay implements OnDestroy {
   readonly time = signal(0);
   readonly playing = signal(false);
   readonly speed = signal(0.25);
-  readonly mag = signal(5);
+  readonly mag = signal(1);
   readonly showOthers = signal(false);
   readonly mode = signal<'3d' | '2d'>('3d');
   readonly turnMags = [1, 2, 5, 10];
-  readonly magTurn = signal(2);
+  readonly magTurn = signal(1);
 
   /** The current point of the trace. */
   readonly index = computed(() => this.indexAt(this.time()));

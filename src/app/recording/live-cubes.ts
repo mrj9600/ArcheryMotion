@@ -111,7 +111,7 @@ export class LiveCubes implements OnDestroy {
   private readonly manager = inject(SensorManager);
 
   readonly mags = [1, 2, 5, 10, 20];
-  readonly mag = signal(5);
+  readonly mag = signal(1);
 
   private readonly tick = signal(0);
   private readonly timer = setInterval(() => this.tick.update((n) => n + 1), 1000 / FPS);
