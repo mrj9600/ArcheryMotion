@@ -12,10 +12,11 @@ import { LiveCubes } from './live-cubes';
 import { PocketMode } from './pocket-mode';
 import { HoldDrillRunner } from '../training/hold-drill.service';
 import { Recorder } from './recorder.service';
+import { TraceBrowser } from '../mantis/trace-browser';
 
 @Component({
   selector: 'app-record-page',
-  imports: [FormsModule, RouterLink, HoldDrillPanel, PlacementSketch, PocketMode, LiveCubes],
+  imports: [FormsModule, RouterLink, HoldDrillPanel, PlacementSketch, PocketMode, LiveCubes, TraceBrowser],
   templateUrl: './record-page.html',
   styleUrl: './record-page.scss',
 })
@@ -282,6 +283,10 @@ export class RecordPage implements OnDestroy {
   }
 
   /** Clock time the shot was registered, e.g. "14:32:07". */
+  hasTrace(shot: ShotRecord): boolean {
+    return this.recorder.traces().some((t) => t.shotId === shot.id);
+  }
+
   shotTime(shot: ShotRecord, startedAt: number): string {
     const d = new Date(startedAt + shot.releaseTime);
     return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');

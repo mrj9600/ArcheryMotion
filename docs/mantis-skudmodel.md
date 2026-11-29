@@ -27,7 +27,7 @@ ArcheryMotion gemmer de samme felter, men i andre enheder og med andre fortegn. 
 - Gyroskalaen 2000/32768 giver 13–17 % for lidt, målt mod en WitMotion den 25. november.
 - Appen integrerer med fast dt = 1/400 s pr. sample, men MantisX sender kun ca. 340 Hz (målt 28,3 pakker/s).
 
-Tilsammen viser et Mantis-spor ca. 0,87 · 0,85 ≈ 0,74 af den rigtige drejning. For at ramme Mantis' visning og tærskler præcist regner kernen i Mantis' enheder (`MANTIS_GYRO_FACTOR`, `MANTIS_DT`).
+Tilsammen viser et Mantis-spor ca. 0,87 · 0,85 ≈ 0,74 af den rigtige drejning. ArcheryMotion regner i rigtige grader og har regnet Mantis' grænser om (se "I ArcheryMotion").
 
 Monteringen: appen kender BOTTOM, TOP, LEFT og RIGHT og om sensoren vender på hovedet. Til nogle hardwaretyper lægger den 15° til pitch, og ved LEFT/RIGHT også 0,3·pitch til cant. Hvornår det gælder (`r.L()`), er **uafklaret**. Ved BOTTOM uden vending er der ingen ændring, og det antager kernen.
 
@@ -135,9 +135,11 @@ Punkter laves af de gemte kurver.
 
 - **Skive:** sporet tegnes på en skive (type, størrelse og afstand er indstillinger), med slippunktet på skivens midte eller på et valgt sigtepunkt.
 - **Farver og markører:** faserne har hver sin farve. Efterfølgen er tegnet efter slippet. Der er markører ved udtræk, sigte og slip.
-- **Cant:** to streger ved slippet, drejet med cant + nulpunkt.
 - **Sammenligning:** et tidligere skud kan vises svagt bag det nye.
-- **Uafklaret:** hvordan grader regnes om til skivens mål, og hvordan sigtepunktet forskydes. Det læses i trin 3.
+- **Skala:** visningen tegner i grader. Antal pixels pr. grad vælges, så hele sporets udstrækning passer ind (uden spor: 5° i alt).
+- **Gradnet:** bag sporet ligger altid koncentriske ringe om slippunktet. Grå ringe ved 0,2°, 0,5°, 1°, 1,5° … 4,5°, svagere og svagere udad, og røde ringe for hver 5° (5°–55°).
+- **Rigtig skive:** tegnes kun, når skivetype, størrelse og afstand er sat. Skivens størrelse i grader er atan(størrelse / afstand), og afstanden gemmes i cm (standard 20 m). Med et sigtepunkt flyttes skiven, så sigtepunktet ligger på slippunktet; forskydningen regnes også om med atan(forskydning / afstand). Et gråt trådkors går gennem skivens midte.
+- **Cant-streger:** to streger ved slippunktet, 75–100 dp over og under det, drejet med cant + nulpunkt.
 
 ## Afprøvet på optagelserne (29. november 2026)
 
@@ -190,6 +192,16 @@ Besluttet 29. november 2026: sporet bruger ArcheryMotions slip og rigtige grader
 - Rå målinger gemmes som før, men det kan slås fra på optagesiden ("Gem rå målinger til analysebænken", husket på enheden). Slået fra gemmes kun skud og skudspor, som i Mantis-appen, og `session.rawSaved` er false.
 - Skudsporene kommer med i eksport og import (`traces` i headeren, se [optagelsesformat.md](optagelsesformat.md)).
 
+**Visningen (trin 3)**
+- `ShotTraceView` (`src/app/mantis/shot-trace.ts`) tegner et skud som i afsnit 8: gradnet om slippunktet, sporet farvet efter fase (opsætning, træk, sigte, hold, efter slip), markører ved træk, hold og slip, og to cant-streger. Ringe og cant-streger sidder på slippet, som analysen placerede det (det sidste stille øjeblik).
+- Under sporet står Stability Score (samlet, op/ned og venstre/højre), fasetiderne, hvilken vej sigtet gik ind i slippet, og buens cant og højde ved slippet.
+- "Hele skuddet" passer hele sporet ind, som når Mantis åbner et skud. "Sigte" viser fra sigtet til slippet, og efterfølgen løber ud over kanten. Mantis har knibezoom i stedet.
+- Det forrige skud vises svagt bagved, med slippene oven i hinanden.
+- Zero gemmes på enheden (én for alle skud) og lægges kun til de viste tal. Indtil live-visningen findes (trin 4), sættes Zero fra et skuds slip.
+- Skudsporene ses på optagesiden under optagelsen og under Optagelser → Skudspor. Ældre optagelser med rå målinger kan få skudspor bagefter ("Lav skudspor fra optagelsen", `replay.ts`).
+- Mangler: den rigtige skive (type, størrelse, afstand og sigtepunkt). Gradnettet er der altid.
+- **Uafklaret:** fortegnet for venstre/højre. [mantisx-protocol.md](mantisx-protocol.md) siger gyro z + = buen drejer til højre (afprøvet 25. november), men kommentaren i `bow-frame.ts` siger det modsatte. Visningen bruger + = højre. Tjekkes ved felttesten.
+
 **Afprøvet 29. november 2026** med `node --no-warnings tools/mantis-check.mjs <fil eller mappe>`, som kører optagelserne igennem som optageren: alle skud på optagelserne fra 23.–29. november fik et skudspor (181 skud, kasserede medregnet, når tre kopier af samme optagelse fra 24. november tælles én gang). Stability Score lå på 47–90 (median 79), og hold-fasen varede typisk 3,5 s. 
 **WitMotion, afprøvet samme dag** på de to optagelser fra 29. november med både MantisX og WitMotion på buen (12:19 og 12:42). Værktøjet tager WitMotion'en med `--wit`.
 - **12:42** (Wit'en sad lodret): Wit'ens data kom 1,3–1,7 s senere end MantisX'ens, og forsinkelsen varierede. Skuddene er fundet på MantisX'en, så sporene skal klippes ved Wit'ens eget ryk for at kunne sammenlignes. Gjort sådan:
@@ -198,5 +210,5 @@ Besluttet 29. november 2026: sporet bruger ArcheryMotions slip og rigtige grader
   - Venstre/højre passede, når buen bevægede sig mere end ca. 0,3°. Ved de mindste bevægelser i holdet passede det ikke.
   - Hold-fasen blev kortere end med MantisX (typisk 1–2 s), og problemretningen var ofte en anden.
   - Mulig årsag: Wit'ens gyro viser 0, når den ligger stille, så kalibreringen finder ingen bias (0,00 °/s), og en lille drift under skuddet bliver ikke trukket fra. Ikke afklaret.
-- **12:19:** venstre/højre lå på Wit'ens akse 0 og ikke på −akse 1 som i `bow-frame.ts`. Det ligner, at Wit'en sad vandret i den optagelse, så den kan ikke bruges til at afprøve sporet. Op/ned passede (korrelation ca. 0,85).
+- **12:19:** Wit'en sad vandret med vilje, for at afprøve akserne. Venstre/højre lå derfor på Wit'ens akse 0 og ikke på −akse 1 som i `bow-frame.ts` (der regner med lodret), så optagelsen kan ikke bruges til at afprøve sporet. Op/ned passede (korrelation ca. 0,85).
 - **Forsinkelsen** betyder ikke noget for sporet, når Wit'en er alene på buen, for så findes slippet i dens egne data. Men den betyder noget for live-visningen (trin 4) og for alt, der bruger begge sensorer samtidig.

@@ -47,7 +47,10 @@
           </div>
         </div>
         <div class="actions">
-          <a class="button-link" routerLink="/analyse" [queryParams]="{ session: row.session.id }">Analyse</a>
+          <a class="button-link" routerLink="/spor" [queryParams]="{ session: row.session.id }">Skudspor</a>
+          @if (row.session.rawSaved !== false) {
+            <a class="button-link" routerLink="/analyse" [queryParams]="{ session: row.session.id }">Analyse</a>
+          }
           @if (ready()?.id === row.session.id) {
             <button (click)="share()">Del filen</button>
           } @else {

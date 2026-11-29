@@ -1,0 +1,167 @@
+:host {
+  display: block;
+  --phase-setup: var(--muted);
+  --phase-draw: var(--accent);
+  --phase-target: var(--warn);
+  --phase-hold: var(--ok);
+  --phase-release: var(--danger);
+}
+
+.small {
+  font-size: 13px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.score {
+  display: flex;
+  flex-direction: column;
+
+  .value {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1;
+  }
+}
+
+.axes {
+  display: flex;
+  flex-direction: column;
+}
+
+.zoom {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+
+  button {
+    padding: 6px 10px;
+    font-size: 13px;
+    background: var(--border);
+    color: var(--text);
+
+    &.on {
+      background: var(--accent);
+      color: var(--on-strong);
+    }
+  }
+}
+
+.trace {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  aspect-ratio: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 0.6;
+
+  &.red {
+    stroke: var(--danger);
+  }
+}
+
+.line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+
+  &.compare {
+    opacity: 0.3;
+  }
+}
+
+[data-phase='SETUP'] {
+  stroke: var(--phase-setup);
+  background: var(--phase-setup);
+}
+[data-phase='DRAW'] {
+  stroke: var(--phase-draw);
+  background: var(--phase-draw);
+}
+[data-phase='TARGET'] {
+  stroke: var(--phase-target);
+  background: var(--phase-target);
+}
+[data-phase='HOLD'] {
+  stroke: var(--phase-hold);
+  background: var(--phase-hold);
+}
+[data-phase='RELEASE'] {
+  stroke: var(--phase-release);
+  background: var(--phase-release);
+}
+
+.tick {
+  stroke: var(--text);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.marker {
+  stroke: var(--bg);
+  stroke-width: 1.5;
+
+  &[data-kind='draw'] {
+    fill: var(--phase-draw);
+  }
+  &[data-kind='hold'] {
+    fill: var(--phase-hold);
+  }
+  &[data-kind='release'] {
+    fill: var(--phase-release);
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+
+  .item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .swatch {
+    width: 12px;
+    height: 4px;
+    border-radius: 2px;
+  }
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.zero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+
+  button {
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+}

@@ -1,0 +1,72 @@
+@let a = analysis();
+@let d = drawing();
+<div class="head">
+  <div class="score">
+    <span class="value">{{ a ? (a.score | number: '1.0-0') : '–' }}</span>
+    <span class="muted small">Stability Score</span>
+  </div>
+  @if (a) {
+    <div class="axes muted small">
+      <span>Op/ned {{ a.pitchScore | number: '1.0-0' }}</span>
+      <span>Venstre/højre {{ a.yawScore | number: '1.0-0' }}</span>
+    </div>
+  }
+  <div class="segmented zoom" role="group" aria-label="Udsnit">
+    <button [class.on]="zoom() === 'all'" (click)="zoom.set('all')">Hele skuddet</button>
+    <button [class.on]="zoom() === 'aim'" (click)="zoom.set('aim')">Sigte</button>
+  </div>
+</div>
+
+<svg [attr.viewBox]="'0 0 ' + size + ' ' + size" class="trace" role="img" aria-label="Skudspor">
+  <defs>
+    <clipPath id="trace-clip"><rect [attr.width]="size" [attr.height]="size" /></clipPath>
+  </defs>
+  <g clip-path="url(#trace-clip)">
+    @for (r of d.rings; track $index) {
+      <circle [attr.cx]="d.cx" [attr.cy]="d.cy" [attr.r]="r.r" [class.red]="r.red" class="ring" [attr.opacity]="r.opacity" />
+    }
+    @for (l of compareDrawing(); track $index) {
+      <polyline [attr.points]="l.points" class="line compare" [attr.data-phase]="l.phase" />
+    }
+    @for (l of d.lines; track $index) {
+      <polyline [attr.points]="l.points" class="line" [attr.data-phase]="l.phase" />
+    }
+    <g [attr.transform]="'translate(' + d.cx + ' ' + d.cy + ') rotate(' + d.tickAngle + ')'">
+      @for (t of d.ticks; track $index) {
+        <line x1="0" [attr.y1]="t.y1" x2="0" [attr.y2]="t.y2" class="tick" />
+      }
+    </g>
+    @for (m of d.markers; track m.kind) {
+      <circle [attr.cx]="m.x" [attr.cy]="m.y" r="4" class="marker" [attr.data-kind]="m.kind" />
+    }
+  </g>
+</svg>
+
+<div class="legend small">
+  @for (t of times(); track t.phase) {
+    <span class="item"><span class="swatch" [attr.data-phase]="t.phase"></span>{{ phaseLabel[t.phase] }} {{ t.s | number: '1.1-1' }} s</span>
+  }
+  <span class="item"><span class="swatch" data-phase="RELEASE"></span>{{ phaseLabel.RELEASE }}</span>
+</div>
+
+<div class="facts small">
+  @if (problem(); as p) {
+    <span>Ind i slippet gik sigtet {{ p.text }} ({{ p.distance | number: '1.2-2' }}°)</span>
+  }
+  <span>
+    Cant ved slip {{ abs(atRelease().cant) | number: '1.1-1' }}°{{ atRelease().cant > 0.05 ? ' mod venstre' : atRelease().cant < -0.05 ? ' mod højre' : '' }},
+    buen pegede {{ abs(atRelease().pitch) | number: '1.1-1' }}° {{ atRelease().pitch >= 0 ? 'op' : 'ned' }}
+  </span>
+  @if (!trace().calibrated) {
+    <span class="warn">Gyroen var ikke kalibreret (buen havde ikke ligget stille), så sporet kan drive.</span>
+  }
+</div>
+
+<div class="zero small">
+  <span class="muted">Zero: cant {{ zero().cant | number: '1.1-1' }}°, højde {{ zero().pitch | number: '1.1-1' }}°</span>
+  <button class="secondary" (click)="setZero(false)">Zero cant</button>
+  <button class="secondary" (click)="setZero(true)">Zero cant og højde</button>
+  @if (zero().cant || zero().pitch) {
+    <button class="secondary" (click)="clearZero()">Fjern</button>
+  }
+</div>

@@ -262,10 +262,18 @@
     </section>
 
     <section class="card">
+      <h2>Skudspor</h2>
+      <app-trace-browser #traceBrowser [traces]="recorder.traces()" [shots]="recorder.shots()" empty="Skudsporet vises 1 s efter slippet. Lad buen ligge stille et par sekunder efter start, så gyroen kan kalibreres." />
+    </section>
+
+    <section class="card">
       <h2>Skud</h2>
       @for (shot of recorder.shots(); track shot.id) {
         <div class="shot" [class.discarded]="shot.discarded">
           <span class="num">{{ shot.number }}</span>
+          @if (hasTrace(shot)) {
+            <button class="secondary small-button" (click)="traceBrowser.show(shot.id)">Spor</button>
+          }
           <span class="muted grow">
             {{ shotTime(shot, session.startedAt) }}@if (shot.trigger === 'manual') {, manuelt}
           </span>
