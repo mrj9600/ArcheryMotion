@@ -49,7 +49,7 @@ export class TraceBrowser {
 
   /** Picked trace; undefined = follow the newest. */
   private readonly picked = signal<string | undefined>(undefined);
-  protected readonly showCompare = signal(true);
+  protected readonly showCompare = signal(false);
 
   /** Oldest first, so ‹ goes back in time. */
   protected readonly ordered = computed(() => [...this.traces()].sort((a, b) => a.releaseTime - b.releaseTime));
