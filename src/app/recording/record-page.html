@@ -227,28 +227,6 @@
         </div>
       }
 
-      <div class="tags">
-        @if (measuresElevation()) {
-          <p class="muted small">Målets højde måles af sensoren på buen ved hvert skud.</p>
-        } @else {
-          <div class="segmented" role="group" aria-label="Målets højde">
-            @for (t of targets; track t.value) {
-              <button [class.on]="recorder.target() === t.value" (click)="recorder.target.set(t.value)">{{ t.label }}</button>
-            }
-          </div>
-        }
-        <div class="two">
-          <label class="field">
-            Afstand (m)
-            <input inputmode="decimal" [ngModel]="recorder.distance() ?? ''" (ngModelChange)="setDistance($event)" />
-          </label>
-          <label class="field">
-            Greb / crawl
-            <input [ngModel]="recorder.crawl()" (ngModelChange)="recorder.crawl.set($event)" autocomplete="off" />
-          </label>
-        </div>
-      </div>
-
       <div class="actions small">
         <label class="check">
           Slip ved
@@ -282,35 +260,12 @@
         <div class="shot" [class.discarded]="shot.discarded">
           <span class="num">{{ shot.number }}</span>
           <span class="muted grow">
-            {{ shotTarget(shot) }}@if (shot.distance) {, {{ shot.distance }} m}@if (shot.crawl) {, {{ shot.crawl }}}@if (shot.trigger === 'manual') {, manuelt}
+            {{ shotTime(shot, session.startedAt) }}@if (shot.trigger === 'manual') {, manuelt}
           </span>
           <button class="icon" [class.on]="shot.selfRating === 'good'" (click)="rate(shot, 'good')" [attr.aria-label]="recorder.session()?.focus ? 'Fokus lykkedes' : 'Godt skud'">👍</button>
           <button class="icon" [class.on]="shot.selfRating === 'bad'" (click)="rate(shot, 'bad')" [attr.aria-label]="recorder.session()?.focus ? 'Fokus lykkedes ikke' : 'Dårligt skud'">👎</button>
           <button class="icon" [class.on]="shot.discarded" (click)="recorder.updateShot(shot, { discarded: !shot.discarded })" aria-label="Ikke et skud">✕</button>
-          <button class="icon" [class.on]="editing() === shot.id" (click)="editing.set(editing() === shot.id ? undefined : shot.id)" aria-label="Ret skuddet">✎</button>
         </div>
-        @if (editing() === shot.id) {
-          <div class="shot-edit">
-            @if (shot.elevation === undefined) {
-              <div class="segmented" role="group" aria-label="Målets højde for skud {{ shot.number }}">
-                @for (t of targets; track t.value) {
-                  <button [class.on]="shot.target === t.value" (click)="recorder.updateShot(shot, { target: t.value })">{{ t.label }}</button>
-                }
-              </div>
-            }
-            <div class="two">
-              <label class="field">
-                Afstand (m)
-                <input inputmode="decimal" [ngModel]="shot.distance ?? ''" (ngModelChange)="editDistance(shot, $event)" />
-              </label>
-              <label class="field">
-                Greb / crawl
-                <input [ngModel]="shot.crawl ?? ''" (ngModelChange)="recorder.updateShot(shot, { crawl: $event || undefined })" autocomplete="off" />
-              </label>
-            </div>
-            <button class="secondary" (click)="editing.set(undefined)">Færdig</button>
-          </div>
-        }
       } @empty {
         <p class="muted">Skud dukker op her, når de bliver fundet.</p>
       }

@@ -1,9 +1,8 @@
-import { hasBowFrame } from '../sensors/bow-frame';
 import { Confirm } from '../shared/confirm';
 import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { FOCUS_AREAS, FocusKey, SessionFocus, ShotRecord, TARGET_ELEVATIONS } from '../data/models';
+import { FOCUS_AREAS, FocusKey, SessionFocus, ShotRecord } from '../data/models';
 import { Selection } from '../data/selection.service';
 import { rememberedPlacement, rememberPlacement, SensorManager, SensorSlot } from '../sensors/sensor-manager.service';
 import { placementsFor, SENSOR_PLACEMENTS, SENSOR_ROLES, SensorPlacement, SensorRole } from '../sensors/sensor.model';
@@ -12,7 +11,6 @@ import { PlacementSketch } from '../sensors/placement-sketch';
 import { LiveCubes } from './live-cubes';
 import { PocketMode } from './pocket-mode';
 import { HoldDrillRunner } from '../training/hold-drill.service';
-import { elevationLabel } from '../workbench/bow-motion';
 import { Recorder } from './recorder.service';
 
 @Component({
@@ -34,7 +32,6 @@ export class RecordPage implements OnDestroy {
    * shots and is not a MantisX, so on the phone it is only a button to hit by mistake.
    */
   readonly devMachine = ['localhost', '127.0.0.1'].includes(location.hostname);
-  readonly targets = TARGET_ELEVATIONS;
   readonly thresholds = [0.5, 1, 1.5, 2, 3, 4, 6, 8];
 
   readonly busy = signal(false);
@@ -280,34 +277,15 @@ export class RecordPage implements OnDestroy {
     await this.recorder.stop();
   }
 
-  setDistance(value: string): void {
-    const n = parseFloat(value.replace(',', '.'));
-    this.recorder.distance.set(Number.isFinite(n) ? n : undefined);
-  }
-
-  /** The shot whose tags are being changed (id). */
-  readonly editing = signal<string | undefined>(undefined);
-
-  editDistance(shot: ShotRecord, value: string | number): void {
-    const n = parseFloat(String(value).replace(',', '.'));
-    void this.recorder.updateShot(shot, { distance: Number.isFinite(n) && n > 0 ? n : undefined });
-  }
-
   rate(shot: ShotRecord, rating: ShotRecord['selfRating']): void {
     void this.recorder.updateShot(shot, { selfRating: shot.selfRating === rating ? undefined : rating });
   }
 
-  targetLabel(value: string | undefined): string {
-    return this.targets.find((t) => t.value === value)?.label ?? '';
+  /** Clock time the shot was registered, e.g. "14:32:07". */
+  shotTime(shot: ShotRecord, startedAt: number): string {
+    const d = new Date(startedAt + shot.releaseTime);
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
   }
-
-  /** The measured angle (e.g. "12° op") or else the archer's up/level/down. */
-  shotTarget(shot: ShotRecord): string {
-    return shot.elevation !== undefined ? elevationLabel(shot.elevation) : this.targetLabel(shot.target);
-  }
-
-  /** A MantisX on the bow measures each target's angle, so the up/level/down buttons are not needed. */
-  readonly measuresElevation = computed(() => hasBowFrame(this.recorder.mainBow()?.sensor.kind));
 }
 
 const MODE_KEY = 'archery-motion.record-mode';
