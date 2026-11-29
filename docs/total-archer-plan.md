@@ -48,9 +48,10 @@ Se afsnit 4. Det vigtigste er sproget og hvilken apps brugerflade, der bliver ba
 
 - Opgradér ArcheryMotion-delen til Angular 22 og TypeScript 6.
 - Én navigation. Forslag til faner: **Optag**, **Skydninger** (sessioner med score og/eller sensordata), **Analyse**, **Udstyr**, **Mere** (import, backup, timer, BLE-værktøj).
-- Én designbase: tema, farver, app-bar og ikoner. ArrowPlot har den mest færdige brugerflade (`ui/`, lys/mørk tema), så den er nok den bedste basis. Det skal vurderes på telefonen.
+- Én designbase: ArrowPlots tema, farver, app-bar og ikoner (`ui/`, lys/mørk tema).
+- Oversættelse sættes op her, før skærmbillederne flyttes, så alle tekster går gennem den fra start.
 - Ny manifest: navn "Total Archer", nyt logo og ikoner (`npm run icons`).
-- Bluetooth-delen skjules pænt på iPhone, så score og plot stadig virker der.
+- Bluetooth-delen skjules pænt på iPhone, så score, plot og analyse af optagelser stadig virker der (se afsnit 4, punkt 4).
 
 ### Fase 3 – Fælles datamodel (den svære del)
 
@@ -83,16 +84,24 @@ Se afsnit 4. Det vigtigste er sproget og hvilken apps brugerflade, der bliver ba
 
 ## 4. Åbne beslutninger
 
-1. **Sprog.** Min anbefaling: dansk nu, da træningsteksterne er skrevet og tjekket på dansk. Engelsk kan komme senere med Angular i18n. Det betyder, at ArrowPlots tekster skal oversættes.
-2. **Designbase.** ArrowPlots brugerflade som udgangspunkt (anbefalet) eller ArcheryMotions.
-3. **ArrowPlot som open source.** ArrowPlot har MIT-licens, ArcheryMotion har ingen. Hvad skal Total Archer have?
-4. **iPhone.** Skal Total Archer fortsat virke på iPhone (kun score og plot), som ArrowPlot gør nu? Anbefalet: ja.
+1. **Sprog – besluttet 29.11.2026:** engelsk er grundsprog, og dansk oversættelse er med fra start.
+   - Alle tekster i koden skrives på engelsk. Dansk ligger i en oversættelsesfil, der holdes komplet fra første udgivelse: en tekst må ikke komme med uden dansk.
+   - ArcheryMotions danske tekster (fokusområder, øvelser, træningsråd) oversættes til engelsk, og det danske beholdes som oversættelse. De er tjekket for fagsprog og beskriver bevægelser og stillinger, ikke spænding i musklerne, så de må ikke skrives om.
+   - Sproget følger telefonen og kan vælges under Mere. Anbefalet teknik: oversættelse mens appen kører (fx Transloco) frem for Angulars indbyggede i18n. Den indbyggede laver ét build pr. sprog på hver sin sti (`/en/`, `/da/`), og så skal appen installeres pr. sprog og genindlæses ved skift.
+   - Fagord: i dansk bruges de rigtige bueskydningsord (ben, håndsektion, træklængde, op/ned set bagfra), i engelsk de tilsvarende (limbs, riser, draw length).
+2. **Designbase – besluttet 29.11.2026:** ArrowPlots brugerflade er basis: tema (lys/mørk), farver, app-bar, ikoner og komponenterne i `ui/`. ArcheryMotions skærmbilleder (Optag, Analyse, Skytter, BLE) bygges om til den stil, når de flyttes. Det, der er særligt for felten, bevares: store tal og knapper, læselighed i sol og lommetilstand.
+3. **Licens – besluttet 29.11.2026:** MIT, som ArrowPlot. ArrowPlots `LICENSE` flyttes med til det nye repo og dækker nu også ArcheryMotion-koden. Afhængighederne (Angular, Dexie, three.js, sql.js, jszip, Material Symbols) har licenser, der passer til MIT. Det tjekkes, når de er flyttet.
+4. **iPhone – besluttet 29.11.2026:** Total Archer skal virke på iPhone og iPad, som ArrowPlot gør nu.
+   - Score, plot, statistik, udstyr, timer, import og backup virker på alle platforme.
+   - Optagelse med sensorer kræver Web Bluetooth (Android/Chrome eller PC). På iPhone vises de dele ikke, eller de vises med en kort forklaring, så appen ikke har knapper, der ikke virker.
+   - Analyse af en `.amrec`-optagelse kræver ikke Bluetooth og bør også virke på iPhone, så en træner kan se optagelserne.
+   - Det testes i Safari på iOS, før en udgave udgives.
 
 ## 5. Ikke med i første omgang
 
 - Video (ArcherFormReplay).
 - Synkronisering mellem enheder.
-- Engelsk udgave.
+- Flere sprog end engelsk og dansk.
 
 ## 6. Risici
 
