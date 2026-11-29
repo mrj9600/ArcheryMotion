@@ -46,7 +46,7 @@ Se afsnit 4. Det vigtigste er sproget og hvilken apps brugerflade, der bliver ba
 
 ### Fase 2 – Fælles fundament
 
-- Opgradér ArcheryMotion-delen til Angular 22 og TypeScript 6.
+- Opgradér til nyeste Angular 22 (22.3.0 pr. 29.11.2026; ArrowPlot har 22.2.3 og ArcheryMotion 21.2.26) og TypeScript 6.
 - Én navigation. Forslag til faner: **Optag**, **Skydninger** (sessioner med score og/eller sensordata), **Analyse**, **Udstyr**, **Mere** (import, backup, timer, BLE-værktøj).
 - Én designbase: ArrowPlots tema, farver, app-bar og ikoner (`ui/`, lys/mørk tema).
 - Oversættelse sættes op her, før skærmbillederne flyttes, så alle tekster går gennem den fra start.
@@ -87,7 +87,9 @@ Se afsnit 4. Det vigtigste er sproget og hvilken apps brugerflade, der bliver ba
 1. **Sprog – besluttet 29.11.2026:** engelsk er grundsprog, og dansk oversættelse er med fra start.
    - Alle tekster i koden skrives på engelsk. Dansk ligger i en oversættelsesfil, der holdes komplet fra første udgivelse: en tekst må ikke komme med uden dansk.
    - ArcheryMotions danske tekster (fokusområder, øvelser, træningsråd) oversættes til engelsk, og det danske beholdes som oversættelse. De er tjekket for fagsprog og beskriver bevægelser og stillinger, ikke spænding i musklerne, så de må ikke skrives om.
-   - Sproget følger telefonen og kan vælges under Mere. Anbefalet teknik: oversættelse mens appen kører (fx Transloco) frem for Angulars indbyggede i18n. Den indbyggede laver ét build pr. sprog på hver sin sti (`/en/`, `/da/`), og så skal appen installeres pr. sprog og genindlæses ved skift.
+   - Sproget følger telefonen og kan vælges under Mere.
+   - **Teknik – besluttet 29.11.2026: Transloco** (`@jsverse/transloco`, version 8.4.0 i dag, kræver Angular 16 eller nyere). Den oversætter, mens appen kører, så der er ét build og én installation, og skift af sprog sker uden genindlæsning. Angulars indbyggede i18n blev fravalgt, fordi den laver ét build pr. sprog på hver sin sti (`/en/`, `/da/`).
+   - Oversættelserne ligger som JSON (`assets/i18n/en.json`, `da.json`) og bliver gemt af service workeren, så de virker offline. En test fejler, hvis en nøgle findes på engelsk, men mangler på dansk.
    - Fagord: i dansk bruges de rigtige bueskydningsord (ben, håndsektion, træklængde, op/ned set bagfra), i engelsk de tilsvarende (limbs, riser, draw length).
 2. **Designbase – besluttet 29.11.2026:** ArrowPlots brugerflade er basis: tema (lys/mørk), farver, app-bar, ikoner og komponenterne i `ui/`. ArcheryMotions skærmbilleder (Optag, Analyse, Skytter, BLE) bygges om til den stil, når de flyttes. Det, der er særligt for felten, bevares: store tal og knapper, læselighed i sol og lommetilstand.
 3. **Licens – besluttet 29.11.2026:** MIT, som ArrowPlot. ArrowPlots `LICENSE` flyttes med til det nye repo og dækker nu også ArcheryMotion-koden. Afhængighederne (Angular, Dexie, three.js, sql.js, jszip, Material Symbols) har licenser, der passer til MIT. Det tjekkes, når de er flyttet.
