@@ -167,6 +167,8 @@ export interface MantisRawShot {
   triggerPull: number;
   /** Count of the release among all samples since the stream started. */
   sample: number;
+  /** The caller's time of the release sample, when times were given to `push`. */
+  time?: number;
 }
 
 const SHOT_JM = 7;
@@ -256,6 +258,7 @@ export class MantisStream {
   private readonly pitch: number[] = [];
   private readonly absPitch: number[] = [];
   private readonly cant: number[] = [];
+  private readonly times: number[] = [];
   /** Count of the first sample in the arrays among all samples. */
   private base = 0;
   private sinceShot = 3 * MANTIS_RATE;
@@ -266,8 +269,11 @@ export class MantisStream {
     return this.base + this.jm.length;
   }
 
-  /** Adds a sample; returns a shot whose follow-through is now complete. */
-  push(raw: MantisSample): MantisRawShot | undefined {
+  /**
+   * Adds a sample (with the caller's time, e.g. session ms, to know when a shot was);
+   * returns a shot whose follow-through is now complete.
+   */
+  push(raw: MantisSample, time = NaN): MantisRawShot | undefined {
     const s = this.calibrator.apply(raw);
     this.live.push(s.absPitch, s.cant);
     if (this.jm.length) {
@@ -279,6 +285,7 @@ export class MantisStream {
     this.pitch.push(this.pitchNow);
     this.absPitch.push(s.absPitch);
     this.cant.push(s.cant);
+    this.times.push(time);
 
     this.detect();
     this.sinceShot++;
@@ -286,7 +293,7 @@ export class MantisStream {
 
     if (this.jm.length > 2 * KEEP) {
       const drop = this.jm.length - KEEP;
-      for (const v of [this.jm, this.yaw, this.pitch, this.absPitch, this.cant]) v.splice(0, drop);
+      for (const v of [this.jm, this.yaw, this.pitch, this.absPitch, this.cant, this.times]) v.splice(0, drop);
       this.base += drop;
     }
     return done;
@@ -340,6 +347,7 @@ export class MantisStream {
       triggerHold: halfDiagonal(pitch, yaw, holdIndex, pullIndex),
       triggerPull: halfDiagonal(pitch, yaw, pullIndex, shotIndex),
       sample: this.base + at,
+      ...(Number.isNaN(this.times[at]) ? {} : { time: this.times[at] }),
     };
   }
 

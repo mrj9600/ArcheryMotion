@@ -23,6 +23,8 @@ Hele filen er **gzip-komprimeret**. Udpakket ser den sådan ud:
   "archer": { "name": "...", "bowType": "barebow", "handedness": "right" },
   "setup": { "name": "...", "bowType": "barebow", "drawWeight": 32, "weights": "..." },
   "shots": [{ "number": 1, "releaseTime": 9037, "trigger": "auto", "target": "level", "distance": 25, "crawl": "3 sting", "selfRating": "good", "discarded": false }],
+  "traces": [{ "id": "...", "sessionId": "...", "shotId": "...", "releaseTime": 9041, "sensorIndex": 0, "calibrated": true,
+               "shot": { "version": 2, "downsample": 4, "before": 20, "after": 50, "pitch": [...], "yaw": [...], "absPitch": [...], "cant": [...], "shotIndex": 715, "...": "..." } }],
   "streams": [{ "sensorIndex": 0, "field": "t", "type": "f64", "components": 1, "offset": 0, "byteLength": 22904 }]
 }
 ```
@@ -30,6 +32,8 @@ Hele filen er **gzip-komprimeret**. Udpakket ser den sådan ud:
 - Alle tider (`t`, `releaseTime`) er **ms efter `session.startedAt`** (epoch ms).
 - `t` er tidspunktet, hvor mobilen modtog målingen (`performance.now()`). For MantisX er målingerne i en pakke fordelt jævnt bagud fra modtagetidspunktet.
 - `shots[].discarded = true` betyder, at skytten har markeret det som en fejludløsning.
+- `traces` (fra 29. november 2026) er skudsporene fra Mantis' skudmodel, der kører live på MantisX'en på buen (se [mantis-skudmodel.md](mantis-skudmodel.md)). Der er ét pr. slip, som modellen fandt. `shotId` peger på det skud i `shots`, der blev fundet inden for 400 ms af samme slip; det mangler, hvis ArcheryMotion ikke fandt skuddet. `calibrated` er false, hvis gyroens bias endnu ikke var fundet (buen havde ikke ligget stille). Kurverne er i Mantis' enheder og nedsamplet som i appen (`shot` er `MantisStoredShot` i `src/app/mantis/mantis-core.ts`, med `analysis`). Feltet mangler i ældre filer og i optagelser uden MantisX på buen.
+- `session.rawSaved = false` betyder, at "Gem rå målinger til analysebænken" var slået fra. Så er der ingen streams med samples (kun tomme), men `shots` og `traces` er der. Mangler feltet, er de rå målinger gemt.
 - `shots[].elevation` (fra build 74) er målt med MantisX på buen: hvor buen pegede i sigtet, i grader over vandret (+ op, − ned), medianen fra 400 til 300 ms før slippet (`AIM_WINDOW`). Skud fra build 74 er målt fra 300 til 50 ms før. Når den findes, er `target` sat ud fra den: `up` fra 5° op, `down` fra 5° ned, ellers `level`. Uden MantisX vælger skytten `target` med knapperne.
 
 ## Holdeøvelse

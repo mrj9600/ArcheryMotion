@@ -4,13 +4,14 @@ import { correctGyroScale, encodeRecording, joinChunks, Recording, RecordingMeta
 
 /** Collects a stored session: metadata and each sensor's samples as continuous arrays. */
 export async function loadSession(db: Db, session: Session): Promise<{ meta: RecordingMeta; sensors: SensorData[] }> {
-  const [shots, archer, setup] = await Promise.all([
+  const [shots, traces, archer, setup] = await Promise.all([
     db.shots(session.id),
+    db.traces(session.id),
     db.db.archers.get(session.archerId),
     session.setupId ? db.db.setups.get(session.setupId) : undefined,
   ]);
   const sensors = await Promise.all(session.sensors.map(async (s) => joinChunks(await db.chunks(session.id, s.index))));
-  return { meta: { session, archer, setup, shots }, sensors };
+  return { meta: { session, archer, setup, shots, ...(traces.length ? { traces } : {}) }, sensors };
 }
 
 /** The same structure as a decoded export file, for a stored session. */

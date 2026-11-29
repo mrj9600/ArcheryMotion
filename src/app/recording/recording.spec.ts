@@ -1,4 +1,5 @@
-import { Session } from '../data/models';
+import { Session, ShotTrace } from '../data/models';
+import { downsampleShot } from '../mantis/mantis-core';
 import { MotionSample } from '../sensors/sensor.model';
 import { ChunkBuffer } from './chunk-buffer';
 import { joinChunks, packRecording, unpackRecording } from './recording-file';
@@ -112,6 +113,26 @@ describe('recording file', () => {
     expect(Array.from(rec.sensors[0].t)).toEqual(Array.from(data.t));
     expect(Array.from(rec.sensors[0].gyro!)).toEqual(Array.from(data.gyro!));
     expect(rec.sensors[0].quat).toBeUndefined();
+  });
+
+  it('keeps the shot traces, also when the raw samples were not saved', () => {
+    const session: Session = {
+      id: 's',
+      archerId: 'a',
+      startedAt: 1000,
+      sensors: [{ index: 0, name: 'MantisX', kind: 'mantisx-ble', role: 'bow', gyroFullScale: 2293.76 }],
+      shotCount: 1,
+      sampleCount: 0,
+      rawSaved: false,
+    };
+    const n = 600;
+    const line = Array.from({ length: n }, (_, k) => k / 100);
+    const shot = downsampleShot({ pitch: line, yaw: line, absPitch: line, cant: line, shotIndex: 500, holdIndex: 200, pullIndex: 440, triggerHold: 0, triggerPull: 0, sample: 500 });
+    const traces: ShotTrace[] = [{ id: 't', sessionId: 's', shotId: 'x', releaseTime: 1250, sensorIndex: 0, calibrated: true, shot }];
+    const rec = unpackRecording(packRecording({ session, shots: [], traces }, [joinChunks([])]));
+    expect(rec.header.session.rawSaved).toBe(false);
+    expect(rec.sensors[0].t.length).toBe(0);
+    expect(rec.header.traces).toEqual(traces);
   });
 
   it('scales the gyro of MantisX recordings made with an old scale up, once', () => {

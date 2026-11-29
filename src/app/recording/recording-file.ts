@@ -1,4 +1,4 @@
-import { Archer, EquipmentSetup, SampleChunk, Session, ShotRecord } from '../data/models';
+import { Archer, EquipmentSetup, SampleChunk, Session, ShotRecord, ShotTrace } from '../data/models';
 import { MANTIS_GYRO_FULL_SCALE, MANTIS_OLD_GYRO_FULL_SCALE } from '../sensors/mantisx/mantisx-protocol';
 
 /**
@@ -32,6 +32,8 @@ export interface RecordingHeader {
   archer?: Archer;
   setup?: EquipmentSetup;
   shots: ShotRecord[];
+  /** Shot traces from the Mantis model (docs/mantis-skudmodel.md); missing in older files. */
+  traces?: ShotTrace[];
   streams: StreamInfo[];
 }
 

@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import Dexie, { EntityTable } from 'dexie';
-import { Archer, EquipmentSetup, SampleChunk, Session, ShotRecord } from './models';
+import { Archer, EquipmentSetup, SampleChunk, Session, ShotRecord, ShotTrace } from './models';
 
 class ArcheryMotionDb extends Dexie {
   archers!: EntityTable<Archer, 'id'>;
@@ -8,6 +8,7 @@ class ArcheryMotionDb extends Dexie {
   sessions!: EntityTable<Session, 'id'>;
   shots!: EntityTable<ShotRecord, 'id'>;
   chunks!: EntityTable<SampleChunk, 'id'>;
+  traces!: EntityTable<ShotTrace, 'id'>;
 
   constructor() {
     super('archery-motion');
@@ -18,6 +19,8 @@ class ArcheryMotionDb extends Dexie {
       shots: 'id, sessionId, [sessionId+number]',
       chunks: '++id, sessionId, [sessionId+sensorIndex+seq]',
     });
+    // Shot traces as the MantisX app keeps them (29 November 2026)
+    this.version(2).stores({ traces: 'id, sessionId, [sessionId+releaseTime]' });
   }
 }
 
@@ -80,8 +83,9 @@ export class Db {
   }
 
   async deleteSession(id: string): Promise<void> {
-    await this.db.transaction('rw', this.db.sessions, this.db.shots, this.db.chunks, async () => {
+    await this.db.transaction('rw', [this.db.sessions, this.db.shots, this.db.chunks, this.db.traces], async () => {
       await this.db.chunks.where('sessionId').equals(id).delete();
+      await this.db.traces.where('sessionId').equals(id).delete();
       await this.db.shots.where('sessionId').equals(id).delete();
       await this.db.sessions.delete(id);
     });
@@ -93,6 +97,15 @@ export class Db {
 
   saveShot(shot: ShotRecord): Promise<string> {
     return this.db.shots.put(shot);
+  }
+
+  /** A session's shot traces in release order. */
+  traces(sessionId: string): Promise<ShotTrace[]> {
+    return this.db.traces.where('[sessionId+releaseTime]').between([sessionId, Dexie.minKey], [sessionId, Dexie.maxKey]).toArray();
+  }
+
+  saveTrace(trace: ShotTrace): Promise<string> {
+    return this.db.traces.put(trace);
   }
 
   addChunk(chunk: SampleChunk): Promise<number> {

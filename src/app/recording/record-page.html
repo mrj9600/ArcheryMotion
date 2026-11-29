@@ -198,6 +198,13 @@
           <label class="field">Pause (s) <input type="number" inputmode="numeric" min="5" [ngModel]="drill.settings().restSeconds" (ngModelChange)="setDrillNumber('restSeconds', $event)" /></label>
         </div>
       }
+      <label class="check">
+        <input type="checkbox" [checked]="recorder.saveRaw()" (change)="recorder.setSaveRaw($any($event.target).checked)" />
+        Gem rå målinger til analysebænken
+      </label>
+      @if (!recorder.saveRaw()) {
+        <p class="muted small">Kun skudsporene gemmes, som i MantisX-appen. Analysebænken har ikke noget at vise for optagelsen.</p>
+      }
     </section>
   }
 

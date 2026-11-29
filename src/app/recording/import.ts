@@ -36,7 +36,7 @@ export async function importRecording(db: Db, file: Blob): Promise<ImportResult>
   const session = header.session;
   const result: ImportResult = { status: 'imported', startedAt: session.startedAt, archer: header.archer?.name };
   const d = db.db;
-  await d.transaction('rw', [d.archers, d.setups, d.sessions, d.shots, d.chunks], async () => {
+  await d.transaction('rw', [d.archers, d.setups, d.sessions, d.shots, d.traces, d.chunks], async () => {
     if (await d.sessions.get(session.id)) {
       result.status = 'exists';
       return;
@@ -44,6 +44,7 @@ export async function importRecording(db: Db, file: Blob): Promise<ImportResult>
     if (header.archer && !(await d.archers.get(header.archer.id))) await d.archers.put(header.archer);
     if (header.setup && !(await d.setups.get(header.setup.id))) await d.setups.put(header.setup);
     await d.shots.bulkPut(header.shots);
+    if (header.traces?.length) await d.traces.bulkPut(header.traces);
     for (const [index, data] of sensors.entries()) {
       if (data) await d.chunks.bulkAdd(splitSensor(session.id, index, data));
     }

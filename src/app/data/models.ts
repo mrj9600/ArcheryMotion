@@ -1,4 +1,5 @@
 import { BuildInfo } from '../build-info.model';
+import type { MantisStoredShot } from '../mantis/mantis-core';
 import { SensorPlacement, SensorRole } from '../sensors/sensor.model';
 
 export type BowType = 'recurve' | 'barebow' | 'compound' | 'longbow' | 'traditional';
@@ -94,6 +95,29 @@ export interface Session {
   dropouts?: RecordingDropout[];
   /** The app version that made the recording (missing in recordings before it was saved). */
   app?: BuildInfo;
+  /**
+   * False when the raw samples were not saved ("Gem rå målinger" off): only the shot traces
+   * are kept, and the workbench has nothing to show. Missing = saved.
+   */
+  rawSaved?: boolean;
+}
+
+/**
+ * A shot as the MantisX Archery app keeps it (docs/mantis-skudmodel.md): the trace and the
+ * bow's angles around the release, cut out live from the main bow MantisX.
+ */
+export interface ShotTrace {
+  id: string;
+  sessionId: string;
+  /** The shot ArcheryMotion found at the same release (within 400 ms), if any. */
+  shotId?: string;
+  /** Session time (ms) of the release as the Mantis model found it. */
+  releaseTime: number;
+  /** The bow sensor (SessionSensor.index). */
+  sensorIndex: number;
+  /** The gyro's bias had been found (the sensor had lain still) before this shot. */
+  calibrated: boolean;
+  shot: MantisStoredShot;
 }
 
 export interface RecordingDropout {

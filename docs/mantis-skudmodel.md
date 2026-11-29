@@ -159,3 +159,12 @@ Kernen ligger i `src/app/mantis/mantis-core.ts` og køres på .amrec-filer med `
 - **Gyro-bias:** ArcheryMotion trækker ikke bias fra. Analysebænken mærker det kun lidt, fordi den lægger gyroen sammen over korte stykker.
 - **Faste akser i sporet:** ArcheryMotion regner med cant (`bowMotion`) og i grader (0,07 °/s og rigtige tider). Mantis bruger rå, faste sensorakser og Mantis' enheder.
 - **Slip-detektion:** ArcheryMotion kræver en hold-fase og 6 g mod et løbende middel. Mantis bruger 7 g som et rent spring, plus kravet om, at buen ikke står over 50° skævt.
+
+## I ArcheryMotion
+
+- Modellen kører i optageren (`recorder.service.ts`) på den MantisX, der er hovedsensor på buen, ved siden af ArcheryMotions egen slip-detektion. Den får de samme samples (`fromArcheryMotion`, gyroen skaleret med `2000 / gyroFullScale`) og kører også under pauser, ligesom Mantis-appen ikke holder pause.
+- Kalibreringen starter forfra ved hver optagelse. Buen skal ligge stille i ca. 2 s, før sporene er rigtige; `calibrated` på sporet siger, om det nåede at ske.
+- Hvert skud, modellen finder, gemmes 1 s efter slippet som et skudspor (`ShotTrace`) i tabellen `traces`: nedsamplet og analyseret som i afsnit 5–6. Det sidste skud gemmes, når optagelsen stoppes, også hvis der ikke er gået 1 s.
+- Et spor kobles til ArcheryMotions skud, hvis slippene ligger under 400 ms fra hinanden. På optagelserne lå Mantis' slip fra 38 ms før til 7 ms efter ArcheryMotions.
+- Rå målinger gemmes som før, men det kan slås fra på optagesiden ("Gem rå målinger til analysebænken", husket på enheden). Slået fra gemmes kun skud og skudspor, som i Mantis-appen, og `session.rawSaved` er false.
+- Skudsporene kommer med i eksport og import (`traces` i headeren, se [optagelsesformat.md](optagelsesformat.md)).

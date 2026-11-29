@@ -3,7 +3,10 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { Subscription } from 'rxjs';
 import { BUILD_INFO } from '../build-info';
 import { Db, newId } from '../data/db';
-import { RecordingDropout, SampleChunk, Session, ShotRecord, TargetElevation } from '../data/models';
+import { RecordingDropout, SampleChunk, Session, ShotRecord, ShotTrace, TargetElevation } from '../data/models';
+import { analyzeShot, downsampleShot, fromArcheryMotion, MantisRawShot, MantisStream } from '../mantis/mantis-core';
+import { MANTIS_GYRO_FULL_SCALE } from '../sensors/mantisx/mantisx-protocol';
+import { MotionSample } from '../sensors/sensor.model';
 import { SensorManager, SensorSlot } from '../sensors/sensor-manager.service';
 import { ChunkBuffer } from './chunk-buffer';
 import { alarm, beep, ScreenWakeLock, vibrate } from './cues';
@@ -22,11 +25,16 @@ interface Track {
 
 /** Data kept from just before a resume, so the start of the movement is not lost (ms). */
 const PRE_RESUME_MS = 2000;
+/** A Mantis-model shot belongs to ArcheryMotion's shot when the releases are this close (ms). */
+const SAME_SHOT_MS = 400;
+const SAVE_RAW_KEY = 'archerymotion.saveRaw';
 
 /**
  * Records a session: every sample from every connected sensor is written to IndexedDB
- * in chunks, and releases detected on the bow sensor become shots. Each shot gets the
- * current tags (target elevation, distance, crawl), which can be corrected afterwards.
+ * in chunks (unless "Gem rå målinger" is off), and releases detected on the bow sensor
+ * become shots. Each shot gets the current tags (target elevation, distance, crawl), which
+ * can be corrected afterwards. A MantisX on the bow also runs the MantisX app's shot model
+ * (docs/mantis-skudmodel.md), and each shot it finds is kept as a shot trace.
  */
 @Injectable({ providedIn: 'root' })
 export class Recorder {
@@ -37,6 +45,10 @@ export class Recorder {
   readonly session = signal<Session | undefined>(undefined);
   /** Shots of the running session, newest first. */
   readonly shots = signal<ShotRecord[]>([]);
+  /** Shot traces of the running session (Mantis model), newest first. */
+  readonly traces = signal<ShotTrace[]>([]);
+  /** Save every sample for the workbench (remembered); the shot traces are always saved. */
+  readonly saveRaw = signal(loadSaveRaw());
   readonly error = signal<string | undefined>(undefined);
 
   /** Tags given to the next shot. */
@@ -57,6 +69,10 @@ export class Recorder {
   readonly shotOpen = signal(false);
 
   private t0 = 0;
+  /** Whether this session saves the raw samples (fixed when it starts). */
+  private rawOn = true;
+  /** The Mantis model on the main bow MantisX. */
+  private mantis?: { slot: SensorSlot; index: number; stream: MantisStream; gyroFactor: number };
   private tracks = new Map<SensorSlot, Track>();
   private detector = new ReleaseDetector();
   /** The bow sensor the release detector follows (it needs to know the sensor's kind). */
@@ -104,7 +120,11 @@ export class Recorder {
       shotCount: 0,
       sampleCount: 0,
       app: BUILD_INFO,
+      ...(this.saveRaw() ? {} : { rawSaved: false }),
     };
+    this.rawOn = this.saveRaw();
+    this.mantis = undefined;
+    this.traces.set([]);
     this.t0 = performance.now();
     this.tracks.clear();
     this.lost.clear();
@@ -137,6 +157,8 @@ export class Recorder {
     this.alarm.set([]);
     this.paused.set(undefined);
     for (const track of this.tracks.values()) this.write(track.buffer.flush());
+    const last = this.mantis?.stream.flush();
+    if (last) await this.addTrace(last);
     await this.writes;
     // Roles may have been changed during the session
     for (const [slot, track] of this.tracks) {
@@ -149,6 +171,15 @@ export class Recorder {
     await this.db.saveSession(session);
     await this.wakeLock.disable();
     this.session.set(undefined);
+  }
+
+  setSaveRaw(on: boolean): void {
+    this.saveRaw.set(on);
+    try {
+      localStorage.setItem(SAVE_RAW_KEY, on ? '1' : '0');
+    } catch {
+      // Not remembered
+    }
   }
 
   async updateShot(shot: ShotRecord, changes: Partial<ShotRecord>): Promise<void> {
@@ -326,8 +357,9 @@ export class Recorder {
       if (change === 'pause' && !this.paused()) this.beginPause('auto', t);
       else if (change === 'resume' && this.paused() === 'auto') this.endPause(t);
     }
-    // The live view shows the movement also during a pause
+    // The live view shows the movement also during a pause, and the Mantis model keeps its trace
     this.live.add(slot, t, bowSample, mainBow);
+    if (mainBow && slot.sensor.kind === 'mantisx-ble') this.feedMantis(slot, track.index, t, bowSample);
     if (this.paused()) {
       if (mainBow) this.shotOpen.set(false);
       track.recent.push({ t, sample });
@@ -377,8 +409,41 @@ export class Recorder {
     }
   }
 
+  private feedMantis(slot: SensorSlot, index: number, t: number, sample: MotionSample): void {
+    if (this.mantis?.slot !== slot) {
+      // The model's units: the gyro as the MantisX app scales it (see mantis-core.ts)
+      this.mantis = { slot, index, stream: new MantisStream(), gyroFactor: 2000 / (slot.sensor.gyroFullScale ?? MANTIS_GYRO_FULL_SCALE) };
+    }
+    const s = fromArcheryMotion(sample, this.mantis.gyroFactor);
+    const raw = s && this.mantis.stream.push(s, t);
+    if (raw) void this.addTrace(raw);
+  }
+
+  private async addTrace(raw: MantisRawShot): Promise<void> {
+    const session = this.session();
+    const mantis = this.mantis;
+    if (!session || !mantis || raw.time === undefined) return;
+    const releaseTime = raw.time;
+    const shot = this.shots().find((s) => Math.abs(s.releaseTime - releaseTime) < SAME_SHOT_MS);
+    const trace: ShotTrace = {
+      id: newId(),
+      sessionId: session.id,
+      ...(shot ? { shotId: shot.id } : {}),
+      releaseTime,
+      sensorIndex: mantis.index,
+      calibrated: mantis.stream.calibrator.calibrated,
+      shot: analyzeShot(downsampleShot(raw)),
+    };
+    this.traces.update((list) => [trace, ...list]);
+    try {
+      await this.db.saveTrace(trace);
+    } catch (e) {
+      this.error.set(`Kunne ikke gemme skudspor: ${e}`);
+    }
+  }
+
   private write(chunk: SampleChunk | undefined): void {
-    if (!chunk) return;
+    if (!chunk || !this.rawOn) return;
     this.writes = this.writes
       .then(() => this.db.addChunk(chunk))
       .catch((e) => this.error.set(`Kunne ikke gemme data: ${e}`));
@@ -389,4 +454,12 @@ export class Recorder {
 function measuredTarget(elevation: number | undefined, picked: TargetElevation): Pick<ShotRecord, 'target' | 'elevation'> {
   if (elevation === undefined) return { target: picked };
   return { target: targetFromElevation(elevation), elevation: Math.round(elevation * 10) / 10 };
+}
+
+function loadSaveRaw(): boolean {
+  try {
+    return localStorage.getItem(SAVE_RAW_KEY) !== '0';
+  } catch {
+    return true;
+  }
 }
