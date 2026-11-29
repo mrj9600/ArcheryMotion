@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Session, ShotRecord } from '../data/models';
 import { analyzeShot, downsampleShot, MantisRawShot } from './mantis-core';
 import { tracesFromRecording } from './replay';
-import { TRACE_SIZE, traceDrawing } from './trace-geometry';
+import { PLAY_TAIL, releasePoint, TRACE_SIZE, traceDrawing } from './trace-geometry';
 
 /** Up from 10° below, down onto the target, held, released at 2800 (400 Hz), followed through. */
 function shot(): MantisRawShot {
@@ -46,11 +46,32 @@ describe('trace drawing', () => {
     for (let k = 1; k < phases.length; k++) expect(phases[k]).not.toBe(phases[k - 1]);
   });
 
-  it('turns the cant ticks against the cant, and draws grey rings within 5° and red from 5°', () => {
+  it('turns the cant ticks against the cant (with Zero), and draws grey rings within 5° and red from 5°', () => {
+    // The shot's cant is 2°, Zero adds 3°
     const d = traceDrawing(stored, 'aim', 3);
-    expect(d.tickAngle).toBe(-3);
+    expect(d.tickAngle).toBe(-5);
     expect(d.rings[0]).toMatchObject({ red: false, opacity: 1 });
     expect(d.rings.find((r) => r.red)!.r).toBeCloseTo(5 * d.frame.scale);
+  });
+});
+
+describe('trace playback', () => {
+  const stored = analyzeShot(downsampleShot(shot()));
+
+  it('shows the last second up to the point played, with the ticks and the clock on it', () => {
+    const rel = releasePoint(stored);
+    const before = traceDrawing(stored, 'all', 0, rel - 50);
+    const points = before.lines.reduce((n, l) => n + l.points.split(' ').length, 0) - (before.lines.length - 1);
+    expect(points).toBe(PLAY_TAIL + 1);
+    // 50 points back: about 20 full-rate samples near the release, the rest 1/100 s each
+    expect(before.time).toBeLessThan(-0.3);
+    expect(before.time).toBeGreaterThan(-0.5);
+    // No release marker yet; framed on the tail, so tighter than the whole shot
+    expect(before.markers.some((m) => m.kind === 'release')).toBe(false);
+    expect(before.frame.scale).toBeGreaterThan(traceDrawing(stored, 'all', 0).frame.scale);
+    const at = traceDrawing(stored, 'all', 0, rel);
+    expect(at.markers.some((m) => m.kind === 'release')).toBe(true);
+    expect([at.tx, at.ty]).toEqual([at.cx, at.cy]);
   });
 });
 

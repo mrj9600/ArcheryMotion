@@ -136,6 +136,7 @@ Punkter laves af de gemte kurver.
 - **Skive:** sporet tegnes på en skive (type, størrelse og afstand er indstillinger), med slippunktet på skivens midte eller på et valgt sigtepunkt.
 - **Farver og markører:** faserne har hver sin farve. Efterfølgen er tegnet efter slippet. Der er markører ved udtræk, sigte og slip.
 - **Sammenligning:** et tidligere skud kan vises svagt bag det nye.
+- **Afspilning:** skuddet kan afspilles langsomt. Hvert 70. ms rykker afspilningen 4 punkter frem. Kun det seneste sekund (100 punkter) tegnes, udsnittet følger det, og cant-stregerne sidder på punktet og drejer med dets cant. Et tidligere skud afspilles svagt med, med slippene samtidig. Afspilningen stopper ved enden. Nær slippet er alle samples gemt, så dér går den langsommere.
 - **Skala:** visningen tegner i grader. Antal pixels pr. grad vælges, så hele sporets udstrækning passer ind (uden spor: 5° i alt).
 - **Gradnet:** bag sporet ligger altid koncentriske ringe om slippunktet. Grå ringe ved 0,2°, 0,5°, 1°, 1,5° … 4,5°, svagere og svagere udad, og røde ringe for hver 5° (5°–55°).
 - **Rigtig skive:** tegnes kun, når skivetype, størrelse og afstand er sat. Skivens størrelse i grader er atan(størrelse / afstand), og afstanden gemmes i cm (standard 20 m). Med et sigtepunkt flyttes skiven, så sigtepunktet ligger på slippunktet; forskydningen regnes også om med atan(forskydning / afstand). Et gråt trådkors går gennem skivens midte.
@@ -197,6 +198,7 @@ Besluttet 29. november 2026: sporet bruger ArcheryMotions slip og rigtige grader
 - Under sporet står Stability Score (samlet, op/ned og venstre/højre), fasetiderne, hvilken vej sigtet gik ind i slippet, og buens cant og højde ved slippet.
 - "Hele skuddet" passer hele sporet ind, som når Mantis åbner et skud. "Sigte" viser fra sigtet til slippet, og efterfølgen løber ud over kanten. Mantis har knibezoom i stedet.
 - Det forrige skud vises svagt bagved, med slippene oven i hinanden.
+- "Afspil" afspiller skuddet som i afsnit 8 (4 punkter pr. 70 ms, det seneste sekund). Uret i hjørnet viser tiden fra slippet, regnet ud fra de rigtige samples.
 - Zero gemmes på enheden (én for alle skud) og lægges kun til de viste tal. Indtil live-visningen findes (trin 4), sættes Zero fra et skuds slip.
 - Skudsporene ses på optagesiden under optagelsen og under Optagelser → Skudspor. Ældre optagelser med rå målinger kan få skudspor bagefter ("Lav skudspor fra optagelsen", `replay.ts`).
 - Den rigtige skive (type, størrelse, afstand og sigtepunkt) kommer med ArrowPlots skiver ved sammenlægningen (se [total-archer-plan.md](total-archer-plan.md), fase 5). Gradnettet er der altid.

@@ -39,9 +39,14 @@ export interface TraceMarker {
 }
 
 export interface TraceDrawing {
-  /** The release point on screen: centre of the rings and the cant ticks. */
+  /** The release point on screen: centre of the rings. */
   cx: number;
   cy: number;
+  /** Where the cant ticks sit: the release, or the point played now. */
+  tx: number;
+  ty: number;
+  /** Seconds from the release of that point. */
+  time: number;
   /** The frame (centre and units per degree), for drawing another shot over it. */
   frame: TraceFrame;
   rings: TraceRing[];
@@ -59,12 +64,17 @@ export interface TraceFrame {
   scale: number;
 }
 
-/** The frame that fits the shot's points (all, or from the aim on) into the drawing. */
-export function traceFrame(points: MantisPoint[], shot: MantisStoredShot, zoom: TraceZoom): TraceFrame {
+/** Points the playback shows: the last second up to where it has come (the app's 100 points). */
+export const PLAY_TAIL = 100;
+/** The playback moves this many points every PLAY_MS, as the app does (about 0.6 × real time). */
+export const PLAY_STEP = 4;
+export const PLAY_MS = 70;
+
+/** The frame that fits points `from`–`to` into the drawing (by default, all or from the aim on). */
+export function traceFrame(points: MantisPoint[], shot: MantisStoredShot, zoom: TraceZoom, range?: [number, number]): TraceFrame {
   const a = shot.analysis;
-  const from = zoom === 'aim' && a ? a.targetIndex || a.holdIndex : 0;
-  const to = zoom === 'aim' && a?.releaseIndex ? a.releaseIndex + 1 : points.length;
-  const shown = points.slice(from, to);
+  const [from, to] = range ?? [zoom === 'aim' && a ? a.targetIndex || a.holdIndex : 0, zoom === 'aim' && a?.releaseIndex ? a.releaseIndex + 1 : points.length];
+  const shown = points.slice(Math.max(0, from), to);
   const xs = shown.map((p) => p.x);
   const ys = shown.map((p) => p.y);
   const [x0, x1, y0, y1] = xs.length ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] : [0, 0, 0, 0];
@@ -96,24 +106,56 @@ export function traceLines(points: MantisPoint[], f: TraceFrame): TraceLine[] {
   return lines;
 }
 
-/** Everything to draw for one shot; `cant` is the shown cant at the release (with Zero). */
-export function traceDrawing(shot: MantisStoredShot, zoom: TraceZoom, cant: number): TraceDrawing {
-  const points = analyzedPoints(shot);
-  const f = traceFrame(points, shot, zoom);
+/** Index of the release among the drawn points. */
+export function releasePoint(shot: MantisStoredShot): number {
+  return shot.analysis?.releaseIndex || shot.shotIndex;
+}
+
+/**
+ * Seconds from point `from` to point `to` of a stored shot: points are every 4th sample
+ * (1/100 s), but all samples (1/400 s) from `before` before to `after` after the release.
+ */
+export function pointSeconds(shot: MantisStoredShot, from: number, to: number): number {
+  const full = (k: number) => k >= shot.shotIndex - shot.before && k <= shot.shotIndex + shot.after;
+  const [a, b, sign] = from <= to ? [from, to, 1] : [to, from, -1];
+  let samples = 0;
+  for (let k = a; k < b; k++) samples += full(k) && full(k + 1) ? 1 : shot.downsample;
+  return (sign * samples) / shot.sampleRate;
+}
+
+/** Number of points a playback runs through. */
+export function playLength(shot: MantisStoredShot): number {
+  return analyzedPoints(shot).length;
+}
+
+/**
+ * Everything to draw for one shot. `zeroCant` is added to the cant the ticks show. With
+ * `at` (a point index) it is the playback: only the last second up to that point, framed
+ * on it, with the cant ticks on the point and turned by its cant.
+ */
+export function traceDrawing(shot: MantisStoredShot, zoom: TraceZoom, zeroCant: number, at?: number): TraceDrawing {
+  const all = analyzedPoints(shot);
+  const playing = at !== undefined;
+  const end = playing ? Math.min(at, all.length - 1) : all.length - 1;
+  const start = playing ? Math.max(0, end - PLAY_TAIL) : 0;
+  const f = playing ? traceFrame(all, shot, zoom, [start, end + 1]) : traceFrame(all, shot, zoom);
   const a = shot.analysis;
   const markers: TraceMarker[] = [];
   const mark = (kind: TraceMarker['kind'], index: number | undefined) => {
-    const p = index ? points[index] : undefined;
-    if (!p) return;
+    const p = index ? all[index] : undefined;
+    if (!p || index! < start || index! > end) return;
     const [x, y] = toScreen(f, p.x, p.y);
     markers.push({ kind, x, y });
   };
   mark('draw', a?.drawIndex);
   mark('hold', a?.holdIndex);
-  mark('release', a?.releaseIndex || shot.shotIndex);
-  // Rings and ticks sit on the release as the analysis placed it (the last still moment)
-  const release = markers.find((m) => m.kind === 'release');
-  const [cx, cy] = release ? [release.x, release.y] : toScreen(f, 0, 0);
+  const rel = releasePoint(shot);
+  mark('release', rel);
+  // Rings sit on the release as the analysis placed it (the last still moment)
+  const [cx, cy] = toScreen(f, all[rel]?.x ?? 0, all[rel]?.y ?? 0);
+  // The ticks too, or on the point played now
+  const tick = playing ? end : rel;
+  const [tx, ty] = toScreen(f, all[tick]?.x ?? 0, all[tick]?.y ?? 0);
   // Grey rings stay full up to 2°, then fade; the red ones take the last grey's strength
   const rings: TraceRing[] = GREY_RINGS.map((deg, i) => ({ r: deg * f.scale, red: false, opacity: Math.min(1, ((10 - i) * 245) / 5 / 255) }));
   const last = rings[rings.length - 1].opacity;
@@ -121,20 +163,29 @@ export function traceDrawing(shot: MantisStoredShot, zoom: TraceZoom, cant: numb
   return {
     cx,
     cy,
+    tx,
+    ty,
     frame: f,
     rings: rings.filter((r) => r.r < TRACE_SIZE * 1.5),
-    lines: traceLines(points, f),
+    lines: traceLines(all.slice(start, end + 1), f),
     markers,
     // The app turns the ticks the other way of its cant (+ = the top tilts left)
-    tickAngle: -cant,
+    tickAngle: -((all[tick]?.cant ?? 0) + zeroCant),
     ticks: [
       { y1: -TICK_FROM, y2: -TICK_TO },
       { y1: TICK_FROM, y2: TICK_TO },
     ],
+    time: pointSeconds(shot, rel, tick),
   };
 }
 
-/** Another shot's lines in the same frame, aligned at the release (the app's default). */
-export function compareLines(shot: MantisStoredShot, frame: TraceFrame): TraceLine[] {
-  return traceLines(analyzedPoints(shot), frame);
+/**
+ * Another shot's lines in the same frame, aligned at the release (the app's default). In
+ * a playback, the same stretch around its own release.
+ */
+export function compareLines(shot: MantisStoredShot, frame: TraceFrame, playing?: { at: number; release: number }): TraceLine[] {
+  const all = analyzedPoints(shot);
+  if (!playing) return traceLines(all, frame);
+  const end = releasePoint(shot) + (playing.at - playing.release);
+  return traceLines(all.slice(Math.max(0, end - PLAY_TAIL), Math.max(0, end + 1)), frame);
 }

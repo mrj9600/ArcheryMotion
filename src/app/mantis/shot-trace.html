@@ -12,8 +12,13 @@
     </div>
   }
   <div class="segmented zoom" role="group" aria-label="Udsnit">
-    <button [class.on]="zoom() === 'all'" (click)="zoom.set('all')">Hele skuddet</button>
-    <button [class.on]="zoom() === 'aim'" (click)="zoom.set('aim')">Sigte</button>
+    @if (playAt() === undefined) {
+      <button (click)="play()">▶ Afspil</button>
+    } @else {
+      <button class="on" (click)="stop()">■ Stop</button>
+    }
+    <button [class.on]="zoom() === 'all'" (click)="zoom.set('all')" [disabled]="playAt() !== undefined">Hele skuddet</button>
+    <button [class.on]="zoom() === 'aim'" (click)="zoom.set('aim')" [disabled]="playAt() !== undefined">Sigte</button>
   </div>
 </div>
 
@@ -31,13 +36,16 @@
     @for (l of d.lines; track $index) {
       <polyline [attr.points]="l.points" class="line" [attr.data-phase]="l.phase" />
     }
-    <g [attr.transform]="'translate(' + d.cx + ' ' + d.cy + ') rotate(' + d.tickAngle + ')'">
+    <g [attr.transform]="'translate(' + d.tx + ' ' + d.ty + ') rotate(' + d.tickAngle + ')'">
       @for (t of d.ticks; track $index) {
         <line x1="0" [attr.y1]="t.y1" x2="0" [attr.y2]="t.y2" class="tick" />
       }
     </g>
     @for (m of d.markers; track m.kind) {
       <circle [attr.cx]="m.x" [attr.cy]="m.y" r="4" class="marker" [attr.data-kind]="m.kind" />
+    }
+    @if (playAt() !== undefined) {
+      <text x="8" y="18" class="clock">{{ d.time > 0 ? '+' : '' }}{{ d.time | number: '1.2-2' }} s</text>
     }
   </g>
 </svg>

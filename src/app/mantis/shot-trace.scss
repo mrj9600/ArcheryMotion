@@ -106,6 +106,12 @@
   background: var(--phase-release);
 }
 
+.clock {
+  fill: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .tick {
   stroke: var(--text);
   stroke-width: 3;
