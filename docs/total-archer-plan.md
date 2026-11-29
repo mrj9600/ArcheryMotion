@@ -76,6 +76,10 @@ Se afsnit 4. Det vigtigste er sproget og hvilken apps brugerflade, der bliver ba
 - Under optagelse: et skærmbillede til at plotte enden (skiven fra ArrowPlot) efter hver serie eller hvert mål, med pilene koblet til skuddene.
 - Felt/3D: vinkel fra MantisX og afstand udfyldes i `CourseLog`.
 - Analyse: sensordata grupperet efter hvor pilen ramte (venstre/højre, højt/lavt, i/uden for gruppen).
+- Skudsporet (trace view, `src/app/mantis/shot-trace.ts`) får den rigtige skive bag sporet fra ArrowPlots skiver, som i MantisX-appen (se [mantis-skudmodel.md](mantis-skudmodel.md), afsnit 8):
+  - Skivens størrelse i grader er atan(størrelse / afstand). Afstanden tages fra skuddet eller målet (`distance`, `CourseLog`).
+  - Et valgt sigtepunkt flytter skiven, så sigtepunktet ligger på slippunktet. Forskydningen regnes også om med atan(forskydning / afstand).
+  - Gradnettet om slippunktet bliver ved med at være der. Indtil da viser skudsporet kun gradnettet.
 
 ### Fase 6 – De gamle apps
 

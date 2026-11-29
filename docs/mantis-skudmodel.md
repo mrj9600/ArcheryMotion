@@ -199,7 +199,7 @@ Besluttet 29. november 2026: sporet bruger ArcheryMotions slip og rigtige grader
 - Det forrige skud vises svagt bagved, med slippene oven i hinanden.
 - Zero gemmes på enheden (én for alle skud) og lægges kun til de viste tal. Indtil live-visningen findes (trin 4), sættes Zero fra et skuds slip.
 - Skudsporene ses på optagesiden under optagelsen og under Optagelser → Skudspor. Ældre optagelser med rå målinger kan få skudspor bagefter ("Lav skudspor fra optagelsen", `replay.ts`).
-- Mangler: den rigtige skive (type, størrelse, afstand og sigtepunkt). Gradnettet er der altid.
+- Den rigtige skive (type, størrelse, afstand og sigtepunkt) kommer med ArrowPlots skiver ved sammenlægningen (se [total-archer-plan.md](total-archer-plan.md), fase 5). Gradnettet er der altid.
 - **Uafklaret:** fortegnet for venstre/højre. [mantisx-protocol.md](mantisx-protocol.md) siger gyro z + = buen drejer til højre (afprøvet 25. november), men kommentaren i `bow-frame.ts` siger det modsatte. Visningen bruger + = højre. Tjekkes ved felttesten.
 
 **Afprøvet 29. november 2026** med `node --no-warnings tools/mantis-check.mjs <fil eller mappe>`, som kører optagelserne igennem som optageren: alle skud på optagelserne fra 23.–29. november fik et skudspor (181 skud, kasserede medregnet, når tre kopier af samme optagelse fra 24. november tælles én gang). Stability Score lå på 47–90 (median 79), og hold-fasen varede typisk 3,5 s. 
